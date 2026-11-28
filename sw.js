@@ -1,56 +1,70 @@
-/* Azure Scanner - service worker (modo offline). Etapas 1 a 3. */
-const CACHE = 'azure-scanner-v8';
-const MODELS = 'azure-scanner-models'; // idiomas de OCR gerenciados pelo app (ocr.js)
+/* Azure Scanner - service worker. VERSION precisa ser igual a version.js (conferido por build.py).
+ * Chrome só instala uma nova versão do service worker quando este arquivo muda; por isso a
+ * versão fica escrita aqui, e não importada de outro arquivo. */
+const VERSION = '1.3.1';
+const CACHE = 'azure-scanner-app-' + VERSION;
+const MODELS = 'azure-scanner-models'; // modelos de OCR/tradução/fórmulas (gerenciados pelo app)
 const SHELL = [
-  './',
-  './index.html',
-  './styles.css',
-  './core.js',
-  './i18n.js',
-  './ocr.js',
-  './identity.js',
-  './translate.js',
-  './latex.js',
-  './app.js',
-  './manifest.json',
-  './icon-192.png',
-  './icon-512.png',
-  './tesseract.min.js',
-  './worker.min.js',
-  './tesseract-core-simd-lstm.wasm.js',
-  './tesseract-core-lstm.wasm.js'
+  './', './index.html', './styles.css', './version.js', './core.js', './i18n.js', './ocr.js',
+  './identity.js', './translate.js', './latex.js', './app.js', './manifest.json',
+  './icon-192.png', './icon-512.png',
+  // motores: opcionais (instalados por fetch-vendor.sh); a instalação não falha sem eles
+  './tesseract.min.js', './worker.min.js', './tesseract-core-simd-lstm.wasm.js',
+  './tesseract-core-lstm.wasm.js', './transformers.min.js', './ort.min.js'
 ];
 
 self.addEventListener('install', (event) => {
-  // Arquivos opcionais (motor de OCR) não devem impedir a instalação do app.
   event.waitUntil(
     caches.open(CACHE)
-      .then((c) => Promise.all(SHELL.map((u) => c.add(u).catch(() => null))))
+      .then((c) => Promise.all(SHELL.map((u) => c.add(new Request(u, { cache: 'reload' })).catch(() => null))))
       .then(() => self.skipWaiting())
   );
 });
 
 self.addEventListener('activate', (event) => {
-  const keep = new Set([CACHE, MODELS]);
-  event.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => !keep.has(k)).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys
+      .filter((k) => k.startsWith('azure-scanner-app-') && k !== CACHE)
+      .map((k) => caches.delete(k)));
+    await self.clients.claim();
+    const clients = await self.clients.matchAll({ type: 'window' });
+    clients.forEach((c) => c.postMessage({ type: 'version', version: VERSION }));
+  })());
 });
+
+const isAppFile = (p) => p === '/' || p.endsWith('/') || /\.(html|js|css|json)$/.test(p);
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+
+  // Modelos baixados pelo app: sempre do cache (são grandes e não mudam entre versões)
+  if (url.pathname.includes('/models/')) {
+    event.respondWith(caches.match(req, { ignoreSearch: true }).then((hit) => hit || fetch(req)));
+    return;
+  }
+
+  // Arquivos do app: rede primeiro (sem cache HTTP), cache só se estiver offline
+  if (isAppFile(url.pathname)) {
+    event.respondWith(
+      fetch(new Request(req, { cache: 'no-cache' }))
+        .then((res) => {
+          if (res.ok) caches.open(CACHE).then((c) => c.put(req, res.clone()));
+          return res;
+        })
+        .catch(() => caches.match(req, { ignoreSearch: true }).then((hit) => hit || caches.match('./index.html')))
+    );
+    return;
+  }
+
+  // Demais arquivos (ícones, motores): cache primeiro
   event.respondWith(
     caches.match(req, { ignoreSearch: true }).then((hit) => hit || fetch(req).then((res) => {
-      if (res && res.status === 200 && res.type === 'basic') {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(req, copy));
-      }
+      if (res.ok && res.type === 'basic') caches.open(CACHE).then((c) => c.put(req, res.clone()));
       return res;
-    }).catch(() => caches.match('./index.html')))
+    }))
   );
 });

@@ -205,3 +205,11 @@ button:focus-visible, label.secondary:focus-within, input:focus-visible {
 .cam-select select { width: 100%; min-height: 44px; }
 .cam-zoom { flex: 1 1 160px; }
 .cam-zoom input { width: 100%; }
+
+.update-banner { position: fixed; left: 12px; right: 12px; top: calc(12px + env(safe-area-inset-top, 0px)); background: var(--primary-dark); color: #fff; padding: 12px 14px; border-radius: 12px; display: flex; gap: 12px; align-items: center; justify-content: space-between; z-index: 40; box-shadow: 0 4px 16px rgba(0,0,0,.25); }
+.update-banner[hidden] { display: none; }
+.caps { list-style: none; padding: 0; margin: 0 0 12px; font-size: .92rem; }
+.caps li { padding: 4px 0; border-bottom: 1px solid var(--bg); }
+.changelog { font-size: .9rem; color: var(--muted); }
+.changelog h4 { margin: 12px 0 4px; color: var(--text); font-size: .95rem; }
+.changelog ul { margin: 0; padding-left: 18px; }

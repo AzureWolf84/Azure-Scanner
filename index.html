@@ -63,7 +63,14 @@
         <button id="btnProtection" class="secondary" type="button" data-i18n="btn.changeProtection">Alterar proteção</button>
       </div>
       <h2 data-i18n="settings.about">Sobre</h2>
-      <p class="hint"><span data-i18n="settings.version">Versão</span>: <strong id="appVersion"></strong></p>
+      <p class="hint"><span data-i18n="settings.version">Versão</span>: <strong id="appVersion"></strong> · <span id="appBuild"></span></p>
+      <div class="actions">
+        <button id="btnInstall" class="primary" type="button" data-i18n="settings.install" hidden>Instalar o app</button>
+      </div>
+      <h3 data-i18n="settings.browser">Recursos do navegador</h3>
+      <ul id="capsList" class="caps"></ul>
+      <h3 data-i18n="settings.changelog">Histórico de versões</h3>
+      <div id="changelog" class="changelog"></div>
       <p class="hint" data-i18n="settings.privacy">Seus documentos ficam somente neste aparelho. Nenhum dado é enviado a servidores.</p>
       <p class="hint" data-i18n="settings.license">Modelos: Tesseract.js (Apache-2.0), Opus-MT (CC-BY-4.0), pix2tex (MIT).</p>
     </section>
@@ -219,8 +226,14 @@
     </div>
   </div>
 
+  <div id="updateBanner" class="update-banner" role="status" hidden>
+    <span id="updateText"></span>
+    <button id="btnReload" class="primary small" type="button" data-i18n="update.reload">Recarregar</button>
+  </div>
+
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
+  <script src="version.js"></script>
   <script src="core.js"></script>
   <script src="i18n.js"></script>
   <script src="ocr.js"></script>

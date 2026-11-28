@@ -5,7 +5,7 @@
   const $ = (sel) => document.querySelector(sel);
   const FILTER_LABELS = { auto: 'Automático', original: 'Cor original', gray: 'Cinza', bw: 'Preto e branco', contrast: 'Contraste' };
 
-  const APP_VERSION = '1.0.0';
+  const APP_INFO = window.AZURE_SCANNER_VERSION;
 
   const state = {
     session: [],      // páginas: {orig:{jpeg,w,h}, thumbUrl, filter, shadows, rendered}
@@ -1661,6 +1661,7 @@
     $('#btnSettingsBack').addEventListener('click', () => { show('home'); renderLibrary(); });
     $('#langSelect').addEventListener('change', (e) => applyLanguage(e.target.value));
     $('#btnRemoveAll').addEventListener('click', removeAllModels);
+    $('#btnInstall').addEventListener('click', installApp);
     $('#btnProtection').addEventListener('click', changeProtection);
     $('#btnIdentityNew').addEventListener('click', startIdentityCapture);
     $('#btnVaultLock').addEventListener('click', () => { lockVault(); toast('Cofre bloqueado.'); });
@@ -1675,13 +1676,74 @@
   }
 
   function registerSW() {
-    if ('serviceWorker' in navigator) {
+    // Na versão HTML única (arquivo local) não há service worker.
+    if ('serviceWorker' in navigator && !window.AZURE_BUNDLE) {
       navigator.serviceWorker.register('sw.js').catch(() => toast('Modo offline indisponível neste navegador.'));
     }
   }
 
   async function requestPersistence() {
     try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) { /* opcional */ }
+  }
+
+  /* ---------- Versão, atualização, instalação e diagnóstico ---------- */
+  function renderChangelog() {
+    const box = $('#changelog');
+    box.textContent = '';
+    APP_INFO.changelog.slice(0, 5).forEach((entry) => {
+      const h = document.createElement('h4');
+      h.textContent = entry.version;
+      const ul = document.createElement('ul');
+      entry.items.forEach((t) => { const li = document.createElement('li'); li.textContent = t; ul.appendChild(li); });
+      box.append(h, ul);
+    });
+  }
+
+  function renderCapabilities() {
+    const list = $('#capsList');
+    list.textContent = '';
+    const yes = (b) => I18N.t(b ? 'common.yes' : 'common.no');
+    const rows = [
+      [I18N.t('caps.camera'), !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)],
+      [I18N.t('caps.imageCapture'), typeof ImageCapture !== 'undefined'],
+      [I18N.t('caps.offline'), 'caches' in window],
+      [I18N.t('caps.biometric'), !!(window.PublicKeyCredential && navigator.credentials)],
+      [I18N.t('caps.install'), 'serviceWorker' in navigator]
+    ];
+    rows.forEach(([name, ok]) => {
+      const li = document.createElement('li');
+      li.textContent = name + ': ' + yes(ok);
+      list.appendChild(li);
+    });
+  }
+
+  let deferredInstall = null;
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstall = e;
+    $('#btnInstall').hidden = false;
+  });
+
+  async function installApp() {
+    if (!deferredInstall) return;
+    deferredInstall.prompt();
+    const choice = await deferredInstall.userChoice;
+    if (choice && choice.outcome === 'accepted') toast(I18N.t('settings.installDone'));
+    deferredInstall = null;
+    $('#btnInstall').hidden = true;
+  }
+
+  function showUpdate(version) {
+    $('#updateText').textContent = I18N.t('update.available', { v: version });
+    $('#updateBanner').hidden = false;
+  }
+
+  function setupUpdates() {
+    if (!('serviceWorker' in navigator)) return;
+    navigator.serviceWorker.addEventListener('message', (e) => {
+      if (e.data && e.data.type === 'version' && e.data.version !== APP_INFO.version) showUpdate(e.data.version);
+    });
+    $('#btnReload').addEventListener('click', () => location.reload());
   }
 
   /* ---------- Configurações e idioma ---------- */
@@ -1717,7 +1779,10 @@
 
   async function openSettings() {
     show('settings');
-    $('#appVersion').textContent = APP_VERSION;
+    $('#appVersion').textContent = APP_INFO.version;
+    $('#appBuild').textContent = APP_INFO.build;
+    renderChangelog();
+    renderCapabilities();
     fillLangSelect();
     updateModelsTotal();
     updateProtectionLabel();
@@ -1743,6 +1808,7 @@
     I18N.apply();
     wire();
     registerSW();
+    setupUpdates();
     requestPersistence();
     show('home');
     renderLibrary().catch(() => toast('Não foi possível abrir a biblioteca.'));

@@ -139,7 +139,20 @@
       'camera.zoom': 'Zoom',
       'camera.macro': 'macro',
       'camera.unsupported': 'Recurso não disponível neste aparelho.',
-      'camera.focusUnavailable': 'Foco por toque não disponível neste aparelho.'
+      'camera.focusUnavailable': 'Foco por toque não disponível neste aparelho.',
+      'update.available': 'Nova versão {v} disponível.',
+      'update.reload': 'Recarregar',
+      'settings.install': 'Instalar o app',
+      'settings.browser': 'Recursos do navegador',
+      'settings.changelog': 'Histórico de versões',
+      'caps.camera': 'Câmera',
+      'caps.imageCapture': 'Foto em resolução total',
+      'caps.offline': 'Uso offline (cache)',
+      'caps.biometric': 'Biometria (WebAuthn)',
+      'caps.install': 'Instalação como app',
+      'common.yes': 'Sim',
+      'common.no': 'Não',
+      'settings.installDone': 'App instalado.'
     },
     'en': {
       'app.brand': 'Azure Scanner',
@@ -273,7 +286,20 @@
       'camera.zoom': 'Zoom',
       'camera.macro': 'macro',
       'camera.unsupported': 'Feature not available on this device.',
-      'camera.focusUnavailable': 'Tap-to-focus is not available on this device.'
+      'camera.focusUnavailable': 'Tap-to-focus is not available on this device.',
+      'update.available': 'New version {v} available.',
+      'update.reload': 'Reload',
+      'settings.install': 'Install the app',
+      'settings.browser': 'Browser features',
+      'settings.changelog': 'Version history',
+      'caps.camera': 'Camera',
+      'caps.imageCapture': 'Full-resolution photo',
+      'caps.offline': 'Offline use (cache)',
+      'caps.biometric': 'Biometrics (WebAuthn)',
+      'caps.install': 'Install as app',
+      'common.yes': 'Yes',
+      'common.no': 'No',
+      'settings.installDone': 'App installed.'
     }
   };
 
