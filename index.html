@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b4f8a">
+  <meta name="description" content="Azure Scanner: digitalize documentos com o celular e salve em PDF, offline.">
+  <title>Azure Scanner</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">▣</span>
+      <h1 data-i18n="app.brand">Azure Scanner</h1>
+    </div>
+    <button id="btnSettings" class="topbtn" type="button" data-i18n="btn.settings">Configurações</button>
+  </header>
+
+  <main>
+    <!-- Biblioteca -->
+    <section id="home" class="view">
+      <div class="actions">
+        <button id="btnNew" class="primary" type="button" data-i18n="btn.new">Nova digitalização</button>
+        <label class="secondary" for="importInput" data-i18n="btn.import">Importar imagem</label>
+        <input id="importInput" type="file" accept="image/*" multiple hidden>
+        <button id="btnVault" class="secondary" type="button" data-i18n="btn.vault">Documentos de identidade 🔒</button>
+      </div>
+      <div class="toolbar">
+        <input id="searchInput" type="search" data-i18n-attr="placeholder:home.search" aria-label="Buscar documentos">
+        <select id="folderSelect" aria-label="Filtrar por pasta"></select>
+      </div>
+      <details id="ocrPanel" class="ocr-panel">
+        <summary data-i18n="ocr.title">Reconhecimento de texto (OCR)</summary>
+        <p class="hint" data-i18n="ocr.desc">Os idiomas são baixados uma vez e funcionam offline. Permitem pesquisar e copiar o texto dos PDFs.</p>
+        <div id="ocrList"></div>
+      </details>
+      <h2 data-i18n="home.library">Meus documentos</h2>
+      <ul id="library" class="library"></ul>
+    </section>
+
+    <!-- Configurações -->
+    <section id="settings" class="view" hidden>
+      <div class="actions">
+        <button id="btnSettingsBack" class="secondary" type="button" data-i18n="settings.back">Voltar</button>
+      </div>
+      <h2 data-i18n="settings.title">Configurações</h2>
+      <label class="field">
+        <span data-i18n="settings.language">Idioma</span>
+        <select id="langSelect"></select>
+      </label>
+      <h2 data-i18n="settings.models">Modelos offline</h2>
+      <p class="hint"><span data-i18n="settings.modelsUsed">Espaço usado pelos modelos</span>: <strong id="modelsTotal">…</strong></p>
+      <p class="hint" data-i18n="settings.modelsHint">Gerencie os modelos em "Reconhecimento de texto (OCR)" na tela inicial.</p>
+      <div class="actions">
+        <button id="btnRemoveAll" class="secondary danger" type="button" data-i18n="btn.removeAll">Remover todos os modelos</button>
+      </div>
+      <h2 data-i18n="settings.protection">Proteção dos documentos de identidade</h2>
+      <p class="hint"><span data-i18n="settings.current">Atual</span>: <strong id="protectionCurrent">…</strong></p>
+      <div class="actions">
+        <button id="btnProtection" class="secondary" type="button" data-i18n="btn.changeProtection">Alterar proteção</button>
+      </div>
+      <h2 data-i18n="settings.about">Sobre</h2>
+      <p class="hint"><span data-i18n="settings.version">Versão</span>: <strong id="appVersion"></strong></p>
+      <p class="hint" data-i18n="settings.privacy">Seus documentos ficam somente neste aparelho. Nenhum dado é enviado a servidores.</p>
+      <p class="hint" data-i18n="settings.license">Modelos: Tesseract.js (Apache-2.0), Opus-MT (CC-BY-4.0), pix2tex (MIT).</p>
+    </section>
+
+    <!-- Cofre de documentos de identidade (cifrado, liberado por biometria) -->
+    <section id="vault" class="view" hidden>
+      <div class="actions">
+        <button id="btnIdentityNew" class="primary" type="button" data-i18n="btn.newIdentity">Novo documento de identidade</button>
+        <button id="btnVaultLock" class="ghost" type="button" data-i18n="btn.lock">Bloquear cofre</button>
+      </div>
+      <p class="hint" data-i18n="vault.desc">Documentos cifrados. Só aparecem após desbloqueio (biometria ou senha) e são bloqueados ao sair do app.</p>
+      <ul id="vaultList" class="library"></ul>
+    </section>
+
+    <!-- Câmera -->
+    <section id="camera" class="view" hidden>
+      <div class="camera-wrap">
+        <video id="video" playsinline muted autoplay></video>
+        <p id="camHint" class="hint" data-i18n="camera.hint">Enquadre a folha inteira dentro da tela.</p>
+      </div>
+      <label class="radio toggle"><input id="batchToggle" type="checkbox"> <span data-i18n="camera.batch">Modo lote (volta à câmera após cada página)</span></label>
+      <div class="actions">
+        <button id="btnCapture" class="primary" type="button" data-i18n="btn.capture">Capturar</button>
+        <button id="btnCancelCamera" class="secondary" type="button" data-i18n="btn.cancel">Cancelar</button>
+      </div>
+    </section>
+
+    <!-- Revisão, ajuste de cantos, filtros, borracha, restauração e fórmulas -->
+    <section id="review" class="view" hidden>
+      <p id="reviewStatus" class="hint"></p>
+      <div class="canvas-wrap">
+        <canvas id="reviewCanvas"></canvas>
+      </div>
+      <p class="hint" data-i18n="review.drag">Arraste os quatro pontos para ajustar as bordas.</p>
+
+      <h2 data-i18n="review.filter">Filtro</h2>
+      <div class="chips" id="filterGroup" role="group" aria-label="Filtro de digitalização">
+        <button type="button" class="chip" data-filter="original" data-i18n="filter.original">Cor original</button>
+        <button type="button" class="chip" data-filter="gray" data-i18n="filter.gray">Cinza</button>
+        <button type="button" class="chip" data-filter="bw" data-i18n="filter.bw">Preto e branco</button>
+        <button type="button" class="chip" data-filter="contrast" data-i18n="filter.contrast">Contraste</button>
+      </div>
+      <label class="radio toggle"><input id="shadowToggle" type="checkbox"> <span data-i18n="review.shadow">Borracha inteligente (remover sombras e manchas)</span></label>
+      <label class="radio toggle"><input id="restoreToggle" type="checkbox"> <span data-i18n="review.restore">Restaurar foto (poeira, cor e nitidez)</span></label>
+      <label class="radio toggle"><input id="bookToggle" type="checkbox"> <span data-i18n="review.book">Livro aberto (dividir página dupla em duas páginas)</span></label>
+
+      <div class="actions">
+        <button id="btnPreview" class="secondary" type="button" data-i18n="btn.preview">Pré-visualizar</button>
+        <button id="btnFormula" class="secondary" type="button" data-i18n="btn.formula">Extrair fórmula (LaTeX)</button>
+        <button id="btnConfirmCrop" class="primary" type="button" data-i18n="btn.confirmPage">Confirmar página</button>
+        <button id="btnRedetect" class="secondary" type="button" data-i18n="btn.redetect">Refazer detecção</button>
+        <button id="btnCancelReview" class="ghost" type="button" data-i18n="btn.cancel">Cancelar</button>
+      </div>
+      <div id="previewWrap" class="canvas-wrap preview" hidden>
+        <canvas id="previewCanvas"></canvas>
+      </div>
+      <div id="formulaWrap" class="ocr-panel" hidden>
+        <strong data-i18n="review.latexTitle">Fórmula em LaTeX</strong>
+        <pre id="formulaOut" class="formula-out"></pre>
+        <div class="actions">
+          <button id="btnFormulaCopy" class="secondary" type="button" data-i18n="btn.copyLatex">Copiar LaTeX</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Sessão de páginas -->
+    <section id="tray" class="view" hidden>
+      <h2 data-i18n="tray.title">Digitalização atual</h2>
+      <p id="trayInfo" class="hint"></p>
+      <ol id="pageList" class="pages"></ol>
+      <div class="actions">
+        <button id="btnAddPage" class="secondary" type="button" data-i18n="btn.addPage">Adicionar página</button>
+        <button id="btnGenerate" class="primary" type="button" data-i18n="btn.generate">Gerar PDF</button>
+        <button id="btnDiscard" class="ghost" type="button" data-i18n="btn.discard">Descartar</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Diálogo de salvamento -->
+  <div id="saveDialog" class="dialog" hidden role="dialog" aria-modal="true" aria-labelledby="saveTitle">
+    <div class="dialog-card">
+      <h2 id="saveTitle" data-i18n="save.title">Salvar PDF</h2>
+      <label class="field"><span data-i18n="save.name">Nome do documento</span>
+        <input id="docName" type="text" maxlength="80">
+      </label>
+      <label class="field"><span data-i18n="save.folder">Pasta (opcional)</span>
+        <input id="docFolder" type="text" maxlength="40" list="folderList">
+        <datalist id="folderList"></datalist>
+      </label>
+      <fieldset class="field">
+        <legend data-i18n="save.ocrLegend">Reconhecer texto (OCR)</legend>
+        <label class="radio"><input id="ocrToggle" type="checkbox"> <span data-i18n="save.ocrToggle">Tornar o PDF pesquisável</span></label>
+        <label class="field"><span data-i18n="save.ocrLang">Idioma do texto</span>
+          <select id="ocrLang"></select>
+        </label>
+        <p id="ocrHint" class="hint"></p>
+      </fieldset>
+      <fieldset class="field">
+        <legend data-i18n="save.format">Formato</legend>
+        <label class="radio"><input type="radio" name="mode" value="multi" checked> <span data-i18n="save.multi">Várias páginas em um único PDF</span></label>
+        <label class="radio"><input type="radio" name="mode" value="single"> <span data-i18n="save.single">Uma página por PDF</span></label>
+      </fieldset>
+      <div class="actions">
+        <button id="btnSaveConfirm" class="primary" type="button" data-i18n="btn.save">Salvar</button>
+        <button id="btnSaveCancel" class="ghost" type="button" data-i18n="btn.cancel">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Escolha do método de proteção do cofre -->
+  <div id="methodDialog" class="dialog" hidden role="dialog" aria-modal="true" aria-labelledby="methodTitle">
+    <div class="dialog-card">
+      <h2 id="methodTitle" data-i18n="vault.methodTitle">Proteger documentos de identidade</h2>
+      <p class="hint" data-i18n="vault.methodDesc">A proteção é opcional. Escolha como liberar o cofre; você pode alterá-la depois em Configurações.</p>
+      <fieldset class="field">
+        <label class="radio"><input type="radio" name="vmethod" value="biometric" checked> <span data-i18n="vault.method.biometric">Biometria do aparelho</span></label>
+        <label class="radio"><input type="radio" name="vmethod" value="password"> <span data-i18n="vault.method.password">Senha</span></label>
+      </fieldset>
+      <div class="actions">
+        <button id="btnMethodOk" class="primary" type="button" data-i18n="btn.continue">Continuar</button>
+        <button id="btnMethodCancel" class="ghost" type="button" data-i18n="btn.cancel">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Senha do cofre (criação e desbloqueio). A senha nunca é guardada. -->
+  <div id="passDialog" class="dialog" hidden role="dialog" aria-modal="true" aria-labelledby="passTitle">
+    <div class="dialog-card">
+      <h2 id="passTitle">Digite a senha do cofre</h2>
+      <label class="field"><span data-i18n="vault.password">Senha</span>
+        <input id="passInput" type="password" autocomplete="new-password" minlength="8">
+      </label>
+      <label class="field" id="passConfirmWrap" hidden><span data-i18n="vault.passwordConfirm">Confirmar senha</span>
+        <input id="passConfirm" type="password" autocomplete="new-password" minlength="8">
+      </label>
+      <p class="hint" data-i18n="vault.passwordHint">Mínimo de 8 caracteres. A senha não é guardada no aparelho. Sem ela, os documentos não podem ser abertos, nem pelo app nem por suporte.</p>
+      <p id="passError" class="hint danger" role="alert"></p>
+      <div class="actions">
+        <button id="btnPassOk" class="primary" type="button" data-i18n="btn.confirm">Confirmar</button>
+        <button id="btnPassCancel" class="ghost" type="button" data-i18n="btn.cancel">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="core.js"></script>
+  <script src="i18n.js"></script>
+  <script src="ocr.js"></script>
+  <script src="identity.js"></script>
+  <script src="translate.js"></script>
+  <script src="latex.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
