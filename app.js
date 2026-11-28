@@ -309,19 +309,70 @@
   }
 
   /* ---------- Câmera ---------- */
-  async function startCamera() {
+  const cam = { track: null, caps: null, deviceId: null, focusTimer: 0 };
+
+  async function openCameraStream(deviceId) {
+    // Pede o máximo que o sensor oferece; o aparelho limita ao que suporta.
+    const video = { width: { ideal: 4096 }, height: { ideal: 3072 } };
+    if (deviceId) video.deviceId = { exact: deviceId };
+    else video.facingMode = { ideal: 'environment' };
+    return navigator.mediaDevices.getUserMedia({ video, audio: false });
+  }
+
+  async function populateCameraSelect() {
+    const sel = $('#cameraSelect');
+    const devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput' && d.deviceId);
+    sel.textContent = '';
+    devs.forEach((d, i) => {
+      const info = Core.describeCamera(d.label, i);
+      const suffix = info.kind === 'macro' ? ' · ' + I18N.t('camera.macro') : '';
+      sel.appendChild(new Option(info.name + suffix, d.deviceId));
+    });
+    sel.value = cam.deviceId || '';
+    sel.hidden = devs.length < 2;
+  }
+
+  function setupZoom() {
+    const z = cam.caps && cam.caps.zoom;
+    const input = $('#zoomRange');
+    if (!z) { input.hidden = true; return; }
+    input.min = z.min;
+    input.max = z.max;
+    input.step = z.step || 0.1;
+    input.value = (cam.track.getSettings().zoom) || z.min;
+    input.hidden = false;
+  }
+
+  async function applyCamera(advanced) {
+    if (!cam.track) return;
+    try {
+      await cam.track.applyConstraints({ advanced: [advanced] });
+    } catch (e) {
+      toast(I18N.t('camera.unsupported'));
+    }
+  }
+
+  async function startCamera(deviceId) {
     show('camera');
     $('#camHint').textContent = state.identity
       ? I18N.t('camera.hintIdentity', { side: I18N.t(state.identity.step === 'front' ? 'camera.front' : 'camera.back') })
       : I18N.t('camera.hint');
     try {
-      state.stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 } },
-        audio: false
-      });
+      state.stream = await openCameraStream(deviceId || cam.deviceId);
+      cam.track = state.stream.getVideoTracks()[0];
+      cam.deviceId = cam.track.getSettings().deviceId || cam.deviceId;
+      cam.caps = cam.track.getCapabilities ? cam.track.getCapabilities() : {};
+      if (cam.caps.width && cam.caps.height) {
+        await cam.track.applyConstraints({
+          width: { ideal: cam.caps.width.max },
+          height: { ideal: cam.caps.height.max }
+        }).catch(() => {});
+      }
       const v = $('#video');
       v.srcObject = state.stream;
       await v.play();
+      await populateCameraSelect();
+      setupZoom();
       startLive();
     } catch (e) {
       stopCamera();
@@ -334,6 +385,41 @@
       showTrayOrHome();
       toast('Câmera indisponível. Use "Importar imagem".');
     }
+  }
+
+  /* ----- foco por toque ----- */
+  function showFocusRing(x, y) {
+    const r = $('#focusRing');
+    r.style.left = x + 'px';
+    r.style.top = y + 'px';
+    r.hidden = false;
+    clearTimeout(r._t);
+    r._t = setTimeout(() => { r.hidden = true; }, 900);
+  }
+
+  function setupTapFocus() {
+    const ov = $('#liveOverlay');
+    ov.addEventListener('pointerdown', async (e) => {
+      if (!cam.track) return;
+      const r = ov.getBoundingClientRect();
+      const v = $('#video');
+      const px = e.clientX - r.left, py = e.clientY - r.top;
+      const n = Core.tapToVideoNormalized(px, py, r.width, r.height, v.videoWidth, v.videoHeight);
+      if (!n) return;
+      showFocusRing(px, py);
+      const modes = (cam.caps && cam.caps.focusMode) || [];
+      const mode = modes.includes('single-shot') ? 'single-shot' : (modes.includes('manual') ? 'manual' : null);
+      if (!mode) { toast(I18N.t('camera.focusUnavailable')); return; }
+      try {
+        await cam.track.applyConstraints({ advanced: [{ focusMode: mode, pointsOfInterest: [{ x: n.x, y: n.y }] }] });
+        clearTimeout(cam.focusTimer);
+        cam.focusTimer = setTimeout(() => {
+          if (cam.track) cam.track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+        }, 2500);
+      } catch (err) {
+        toast(I18N.t('camera.focusUnavailable'));
+      }
+    });
   }
 
   /* ---------- Detecção ao vivo (enquadramento na tela antes de capturar) ---------- */
@@ -356,8 +442,17 @@
     const ctx = c.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, cw, ch);
-    if (!live.quad) return;
     const L = videoLayout(v, cw, ch);
+    if (!live.quad) {
+      // guia tracejada: referência de enquadramento enquanto não há detecção
+      const g = Core.guideRect(v.videoWidth, v.videoHeight);
+      ctx.setLineDash([10, 8]);
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+      ctx.strokeRect(g.x * L.s + L.ox, g.y * L.s + L.oy, g.w * L.s, g.h * L.s);
+      ctx.setLineDash([]);
+      return;
+    }
     const pts = live.quad.map((p) => [p[0] * L.s + L.ox, p[1] * L.s + L.oy]);
     ctx.lineWidth = 3;
     ctx.strokeStyle = live.stable >= 3 ? '#2ecc71' : '#1f9bd7';
@@ -415,23 +510,37 @@
 
   function stopCamera() {
     stopLive();
+    cam.track = null;
+    cam.caps = null;
     if (state.stream) { state.stream.getTracks().forEach((t) => t.stop()); state.stream = null; }
     const v = $('#video');
     if (v) v.srcObject = null;
   }
 
-  function captureFrame() {
+  async function captureFrame() {
     const v = $('#video');
     if (!v.videoWidth) { toast('Aguarde a câmera iniciar.'); return; }
+    let bmp = null;
+    try {
+      if (cam.track && typeof ImageCapture !== 'undefined') {
+        const blob = await new ImageCapture(cam.track).takePhoto();
+        bmp = await createImageBitmap(blob);
+      }
+    } catch (e) {
+      bmp = null; // sem foto em resolução total: usa o quadro de vídeo
+    }
+    const W = bmp ? bmp.width : v.videoWidth;
+    const H = bmp ? bmp.height : v.videoHeight;
     const c = document.createElement('canvas');
-    c.width = v.videoWidth;
-    c.height = v.videoHeight;
+    c.width = W;
+    c.height = H;
     const ctx = c.getContext('2d');
-    ctx.drawImage(v, 0, 0);
-    const preset = live.stable >= 3 && live.quad ? live.quad.map((p) => p.slice()) : null;
+    if (bmp) { ctx.drawImage(bmp, 0, 0); if (bmp.close) bmp.close(); }
+    else ctx.drawImage(v, 0, 0);
+    const preset = live.stable >= 3 && live.quad ? Core.scaleQuad(live.quad, W / v.videoWidth, H / v.videoHeight) : null;
     stopCamera();
-    const data = ctx.getImageData(0, 0, c.width, c.height).data;
-    openReview({ data, w: c.width, h: c.height }, false, preset);
+    const data = ctx.getImageData(0, 0, W, H).data;
+    openReview({ data, w: W, h: H }, false, preset);
   }
 
   /* ---------- Importação ---------- */
@@ -1483,6 +1592,9 @@
   function wire() {
     $('#btnNew').addEventListener('click', () => startCamera());
     $('#btnCapture').addEventListener('click', captureFrame);
+    $('#cameraSelect').addEventListener('change', (e) => { stopCamera(); startCamera(e.target.value); });
+    $('#zoomRange').addEventListener('input', (e) => applyCamera({ zoom: +e.target.value }));
+    setupTapFocus();
     $('#btnCancelCamera').addEventListener('click', () => {
       stopCamera();
       if (state.identity) cancelIdentity(); else showTrayOrHome();

@@ -1,23 +1,23 @@
-Azure Scanner - build 1.1.0 (candidata a release, estrutura plana)
+Azure Scanner - build 1.2.0 (candidata a release, estrutura plana)
 Gerada em: 2026-11-28
-Alterações: filtro Automático como padrão (correção de iluminação, papel branco, tinta reforçada);
-P&B com binarização adaptativa; detecção ao vivo na câmera; captura em até 4K.
-Testes de qualidade com imagem real: fundo mediana 171 -> 255; texto mais escuro e legível.
-Pendências: validação em aparelho Android (detecção ao vivo, resolução real da câmera),
-publicação do modelo de fórmulas (LaTeX).
+Alterações: captura em resolução total do sensor (ImageCapture, com fallback);
+seleção de câmera (inclui macro e ultra-grande-angular quando o aparelho informa);
+zoom e foco por toque quando suportados; guia tracejada sempre visível na câmera.
+Pendências: detecção do contorno falha em fundos claros e com a caixa na borda da imagem
+(testado com fotos reais); validação em aparelho Android; modelo de fórmulas (LaTeX).
 
 Somas SHA-256 (conferir com: sha256sum <arquivo>)
 c1edf7259d0664c976fbe116c07af1a600bc672002308f8834dd6b841df12f48  README.md
-f01e8b44c56e3c57765aa740e1a2208682be696597cd40336bc9425412ef1df3  app.js
-dc8eb45f8fd1e3541864ed5064da0723ea252b4ca744b65938972184eff4c679  core.js
+185fcf04d79a1ff1d2f8379700b9a379f60e7a3d1e4d5fb7386fe749f54cf3ab  app.js
+1736c59e2880825277de8aceb25c007791ed07217dd3bad263550e74db5ba5c7  core.js
 577a13728f74da02532d12bcc8b4aff1ddc347233b075cab60d8f6da45817ec1  core.test.js
 03ca56d257d6da1782e46152ef73c5f8d5705a2cd79a851e11a9a8caf3ee61f5  fetch-vendor.sh
-dc3d9e20b75abf88d1ceeb9dbf5a1db730eabf509c5e9e68adbc8bcf3e133e8f  i18n.js
+69908dbfe42d8fa0803690b58780412066fcf0879f076240a85fa8eea10ec2da  i18n.js
 67e544166a589b4286b92ec6fb60cee18e47055a6f3cf12c62371123cd7b2ca3  i18n.test.js
 308150e94355eafae8f5b0f09c8ee37ddb18e11725101e30690fe615d3cecb9b  icon-192.png
 dbb08cf2e307d2bd305b4797bff4b3234ad56cc1b4b5bc60d21d8281f245202a  icon-512.png
 316dce98dc3d610c1d73c7cccb114b9c23e9471123a4d578132f536a0d772025  identity.js
-1a2b007104416bfa0e367a9d5ebcb772001608d16ca16178eeb9bd08b7903afb  index.html
+8faf9452dca3f97dfc46201f759f6bfca7f40974415401058ac0754600764487  index.html
 02fe49b415b40c512ee148e1c284f1170275353cf33fbde60c2c48e6c3e89996  latex.js
 bd7015dbc686f6ed7cf2a976a8f0c538e85143df69adaefacdcef5069cb78932  latex.test.js
 31edf03938b5eddf2b9246e85bf1c047b5a17ba81e37e58baa37742880546096  manifest.json
@@ -30,6 +30,7 @@ d048d55a494d44fb2fa6fb547c5283a86810580575f9ca59e7bd7f50b66bd079  stage4b.test.j
 c5a1576f2419a46be7b04642562cfc1df69dd947bc265d3ecd8b41ddd913a79c  stage5.test.js
 99165d78b96127e7186d896836935e00f37a34b6661a0b158ac6c539814cfc3b  stage5b.test.js
 ae7a105734e80c1f626b3cea9da0b110e270999c04671660cee82d413cc362ff  stage6.test.js
-132abeb04256f1eebeeed25604d25b0d87a3cdcafc49c3f03bd34b96f836d422  styles.css
+19210c2ce38176d7f79b0897a187ea9fb61ce4b3565c4b93aace52b76ebb70e8  stage7.test.js
+baabe2e3bfc9b7a07e4f5c27ccbae7d818cfaefe5f889bbff08cbefe2e819361  styles.css
 60f857daa52d70ac11927e3d25455f7edd684be68ab6b92f59e6a2b3af2da9dc  sw.js
 860ea0980bb830969cbca4666dff9f39dec15903f84d712780ce21f52cfce822  translate.js

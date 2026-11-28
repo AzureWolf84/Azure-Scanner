@@ -134,7 +134,12 @@
       'protection.none': 'Não configurada',
       'filter.auto': 'Automático (recomendado)',
       'camera.searching': 'Procurando a folha…',
-      'camera.detected': 'Folha encontrada. Toque em Capturar.'
+      'camera.detected': 'Folha encontrada. Toque em Capturar.',
+      'camera.select': 'Câmera',
+      'camera.zoom': 'Zoom',
+      'camera.macro': 'macro',
+      'camera.unsupported': 'Recurso não disponível neste aparelho.',
+      'camera.focusUnavailable': 'Foco por toque não disponível neste aparelho.'
     },
     'en': {
       'app.brand': 'Azure Scanner',
@@ -263,7 +268,12 @@
       'protection.none': 'Not set',
       'filter.auto': 'Automatic (recommended)',
       'camera.searching': 'Looking for the sheet…',
-      'camera.detected': 'Sheet found. Tap Capture.'
+      'camera.detected': 'Sheet found. Tap Capture.',
+      'camera.select': 'Camera',
+      'camera.zoom': 'Zoom',
+      'camera.macro': 'macro',
+      'camera.unsupported': 'Feature not available on this device.',
+      'camera.focusUnavailable': 'Tap-to-focus is not available on this device.'
     }
   };
 

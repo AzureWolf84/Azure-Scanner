@@ -195,5 +195,13 @@ button:focus-visible, label.secondary:focus-within, input:focus-visible {
 .ocr-text pre { white-space: pre-wrap; word-break: break-word; font: inherit; font-size: .9rem; background: var(--bg); padding: 10px; border-radius: 8px; max-height: 240px; overflow: auto; user-select: text; }
 .formula-out { white-space: pre-wrap; word-break: break-word; font: inherit; background: var(--bg); padding: 10px; border-radius: 8px; user-select: text; min-height: 2.5em; }
 
-.live-overlay { position: absolute; left: 0; top: 0; pointer-events: none; }
+.live-overlay { position: absolute; left: 0; top: 0; touch-action: manipulation; }
 .camera-wrap { position: relative; }
+
+.focus-ring { position: absolute; width: 72px; height: 72px; margin: -36px 0 0 -36px; border: 2px solid #ffd54f; border-radius: 50%; pointer-events: none; animation: focus-pulse .9s ease-out forwards; }
+@keyframes focus-pulse { from { transform: scale(1.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.cam-controls { display: flex; flex-wrap: wrap; gap: 12px; margin: 10px 0; align-items: flex-end; }
+.cam-select { flex: 1 1 200px; }
+.cam-select select { width: 100%; min-height: 44px; }
+.cam-zoom { flex: 1 1 160px; }
+.cam-zoom input { width: 100%; }

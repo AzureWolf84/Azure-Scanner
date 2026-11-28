@@ -612,6 +612,44 @@
     return { left: cut(0, leftW), right: cut(rightStart, rightW), gutter };
   };
 
+  /**
+   * Converte um toque/clique (coordenadas do elemento) para coordenadas normalizadas (0..1)
+   * do quadro de vídeo, considerando o modo "contain" (letterbox) do elemento de vídeo.
+   * Retorna null se o toque estiver fora do quadro de vídeo.
+   */
+  Core.tapToVideoNormalized = function (px, py, cw, ch, vw, vh) {
+    if (!cw || !ch || !vw || !vh) return null;
+    const s = Math.min(cw / vw, ch / vh);
+    const ox = (cw - vw * s) / 2, oy = (ch - vh * s) / 2;
+    const vx = (px - ox) / s, vy = (py - oy) / s;
+    if (vx < 0 || vy < 0 || vx > vw || vy > vh) return null;
+    return { x: vx / vw, y: vy / vh };
+  };
+
+  /** Escala um quadrilátero de um sistema de coordenadas para outro (ex.: quadro de vídeo -> foto). */
+  Core.scaleQuad = function (quad, sx, sy) {
+    return quad.map((p) => [p[0] * sx, p[1] * sy]);
+  };
+
+  /** Moldura-guia centralizada (margem relativa), usada antes de existir detecção. */
+  Core.guideRect = function (w, h, margin) {
+    const m = margin == null ? 0.08 : margin;
+    return { x: w * m, y: h * m, w: w * (1 - 2 * m), h: h * (1 - 2 * m) };
+  };
+
+  /**
+   * Classifica um dispositivo de vídeo pelo rótulo, para mostrar o tipo ao usuário.
+   * Os rótulos dependem do fabricante; a classificação é apenas uma dica visual.
+   */
+  Core.describeCamera = function (label, index) {
+    const l = String(label || '');
+    if (/macro/i.test(l)) return { kind: 'macro', name: l || 'Câmera ' + (index + 1) };
+    if (/ultra|wide|grande/i.test(l)) return { kind: 'ultrawide', name: l || 'Câmera ' + (index + 1) };
+    if (/tele|zoom|telephoto/i.test(l)) return { kind: 'telephoto', name: l || 'Câmera ' + (index + 1) };
+    if (/front|frontal|user/i.test(l)) return { kind: 'front', name: l || 'Câmera ' + (index + 1) };
+    return { kind: 'main', name: l || 'Câmera ' + (index + 1) };
+  };
+
   if (typeof module !== 'undefined' && module.exports) module.exports = Core;
   else root.Core = Core;
 })(typeof self !== 'undefined' ? self : this);
