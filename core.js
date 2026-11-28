@@ -295,8 +295,9 @@
    * Estima o fundo (papel) com o máximo por célula de `cell` px, interpolado de forma bilinear,
    * e normaliza cada canal: c * 255 / fundo. Texto escuro permanece escuro.
    */
-  Core.removeShadows = function (rgba, w, h, cell) {
+  Core.removeShadows = function (rgba, w, h, cell, gain) {
     cell = cell || 16;
+    gain = gain || 1;
     const gw = Math.ceil(w / cell), gh = Math.ceil(h / cell);
     const bg = new Float32Array(gw * gh * 3);
     for (let gy = 0; gy < gh; gy++) {
@@ -328,13 +329,44 @@
           const d = bg[(gy1 * gw + gx0) * 3 + c], e = bg[(gy1 * gw + gx1) * 3 + c];
           const top = a * (1 - tx) + b * tx, bot = d * (1 - tx) + e * tx;
           const base = Math.max(1, top * (1 - ty) + bot * ty);
-          const v = rgba[o + c] * 255 / base;
+          const v = rgba[o + c] * 255 * gain / base;
           out[o + c] = v > 255 ? 255 : v + 0.5;
         }
         out[o + 3] = 255;
       }
     }
     return { data: out, w, h };
+  };
+
+  /**
+   * Binarização adaptativa: cada pixel é comparado com a média de uma janela local
+   * (imagem integral). Sombras deixam de virar preto, e o texto continua escuro.
+   * gray: Uint8Array de tons de cinza. Saída: Uint8Array com 0 ou 255.
+   */
+  Core.adaptiveBinarize = function (gray, w, h, radius, C) {
+    radius = radius || Math.max(8, Math.round(Math.min(w, h) / 30));
+    C = C == null ? 12 : C;
+    const W1 = w + 1;
+    const integ = new Float64Array(W1 * (h + 1));
+    for (let y = 0; y < h; y++) {
+      let row = 0;
+      for (let x = 0; x < w; x++) {
+        row += gray[y * w + x];
+        integ[(y + 1) * W1 + (x + 1)] = integ[y * W1 + (x + 1)] + row;
+      }
+    }
+    const out = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) {
+      const y0 = Math.max(0, y - radius), y1 = Math.min(h - 1, y + radius);
+      for (let x = 0; x < w; x++) {
+        const x0 = Math.max(0, x - radius), x1 = Math.min(w - 1, x + radius);
+        const area = (x1 - x0 + 1) * (y1 - y0 + 1);
+        const sum = integ[(y1 + 1) * W1 + (x1 + 1)] - integ[y0 * W1 + (x1 + 1)]
+          - integ[(y1 + 1) * W1 + x0] + integ[y0 * W1 + x0];
+        out[y * w + x] = gray[y * w + x] * area > sum - C * area ? 255 : 0;
+      }
+    }
+    return out;
   };
 
   /**
@@ -347,6 +379,31 @@
     const n = w * h;
     const out = new Uint8ClampedArray(n * 4);
     if (mode === 'original' || !mode) { out.set(rgba.subarray ? rgba.subarray(0, n * 4) : rgba); return { data: out, w, h }; }
+    if (mode === 'auto') {
+      // Iluminação corrigida, papel branco e tinta mais escura (curva gama no canal).
+      // O papel (255) permanece branco; só os tons médios e escuros são reforçados.
+      const cell = Math.max(12, Math.round(Math.min(w, h) / 60));
+      const flat = Core.removeShadows(rgba, w, h, cell, 1.12);
+      const lut = new Uint8ClampedArray(256);
+      for (let v = 0; v < 256; v++) lut[v] = 255 * Math.pow(v / 255, 2.0) + 0.5;
+      for (let i = 0; i < n * 4; i += 4) {
+        out[i] = lut[flat.data[i]];
+        out[i + 1] = lut[flat.data[i + 1]];
+        out[i + 2] = lut[flat.data[i + 2]];
+        out[i + 3] = 255;
+      }
+      return { data: out, w, h };
+    }
+    if (mode === 'bw') {
+      const flat = Core.removeShadows(rgba, w, h, Math.max(12, Math.round(Math.min(w, h) / 60)), 1.0);
+      const g = Core.toGray(flat.data, w, h);
+      const bin = Core.adaptiveBinarize(g, w, h);
+      for (let j = 0, o = 0; j < n; j++, o += 4) {
+        out[o] = out[o + 1] = out[o + 2] = bin[j];
+        out[o + 3] = 255;
+      }
+      return { data: out, w, h };
+    }
     const gray = Core.toGray(rgba, w, h);
     if (mode === 'gray' || mode === 'bw') {
       const t = mode === 'bw' ? Core.otsuThreshold(gray) : -1;

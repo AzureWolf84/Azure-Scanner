@@ -3,7 +3,7 @@
   'use strict';
 
   const $ = (sel) => document.querySelector(sel);
-  const FILTER_LABELS = { original: 'Cor original', gray: 'Cinza', bw: 'Preto e branco', contrast: 'Contraste' };
+  const FILTER_LABELS = { auto: 'Automático', original: 'Cor original', gray: 'Cinza', bw: 'Preto e branco', contrast: 'Contraste' };
 
   const APP_VERSION = '1.0.0';
 
@@ -12,7 +12,7 @@
     current: null,    // página em revisão
     stream: null,
     importQueue: [],
-    defaults: { filter: 'original', shadows: false }, // última escolha, reaproveitada no lote
+    defaults: { filter: 'auto', shadows: false }, // última escolha, reaproveitada no lote
     lastDocs: [],
     vaultKey: null,   // CryptoKey do cofre; existe só com o cofre desbloqueado
     identity: null    // captura em andamento de um documento de identidade
@@ -316,12 +316,13 @@
       : I18N.t('camera.hint');
     try {
       state.stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 } },
         audio: false
       });
       const v = $('#video');
       v.srcObject = state.stream;
       await v.play();
+      startLive();
     } catch (e) {
       stopCamera();
       if (state.identity) {
@@ -335,7 +336,85 @@
     }
   }
 
+  /* ---------- Detecção ao vivo (enquadramento na tela antes de capturar) ---------- */
+  const live = { raf: 0, quad: null, stable: 0, last: 0, canvas: null };
+
+  function videoLayout(v, cw, ch) {
+    const s = Math.min(cw / v.videoWidth, ch / v.videoHeight);
+    return { s, ox: (cw - v.videoWidth * s) / 2, oy: (ch - v.videoHeight * s) / 2 };
+  }
+
+  function drawLive() {
+    const v = $('#video'), c = $('#liveOverlay');
+    const cw = v.clientWidth, ch = v.clientHeight;
+    if (!cw || !ch || !v.videoWidth) return;
+    const dpr = window.devicePixelRatio || 1;
+    c.style.width = cw + 'px';
+    c.style.height = ch + 'px';
+    c.width = Math.round(cw * dpr);
+    c.height = Math.round(ch * dpr);
+    const ctx = c.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cw, ch);
+    if (!live.quad) return;
+    const L = videoLayout(v, cw, ch);
+    const pts = live.quad.map((p) => [p[0] * L.s + L.ox, p[1] * L.s + L.oy]);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = live.stable >= 3 ? '#2ecc71' : '#1f9bd7';
+    ctx.fillStyle = live.stable >= 3 ? 'rgba(46,204,113,0.15)' : 'rgba(31,155,215,0.12)';
+    ctx.beginPath();
+    pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  function liveLoop(ts) {
+    live.raf = requestAnimationFrame(liveLoop);
+    if (ts - live.last < 120) return; // ~8 análises por segundo, sem travar a câmera
+    live.last = ts;
+    const v = $('#video');
+    if (!v.videoWidth || !state.stream) return;
+    const ww = 320, hh = Math.round(ww * v.videoHeight / v.videoWidth);
+    if (!live.canvas) live.canvas = document.createElement('canvas');
+    live.canvas.width = ww;
+    live.canvas.height = hh;
+    const ctx = live.canvas.getContext('2d');
+    ctx.drawImage(v, 0, 0, ww, hh);
+    const px = ctx.getImageData(0, 0, ww, hh).data;
+    const corners = Core.detectCorners(Core.toGray(px, ww, hh), ww, hh);
+    if (corners) {
+      const f = v.videoWidth / ww;
+      const q = corners.map((p) => [p[0] * f, p[1] * f]);
+      // suavização entre quadros para evitar tremor no contorno
+      live.quad = live.quad ? live.quad.map((p, i) => [(p[0] + q[i][0]) / 2, (p[1] + q[i][1]) / 2]) : q;
+      live.stable = Math.min(live.stable + 1, 10);
+    } else {
+      live.quad = null;
+      live.stable = 0;
+    }
+    if (!state.identity) $('#camHint').textContent = I18N.t(live.stable >= 3 ? 'camera.detected' : 'camera.searching');
+    drawLive();
+  }
+
+  function startLive() {
+    live.quad = null;
+    live.stable = 0;
+    live.last = 0;
+    if (!live.raf) live.raf = requestAnimationFrame(liveLoop);
+  }
+
+  function stopLive() {
+    if (live.raf) cancelAnimationFrame(live.raf);
+    live.raf = 0;
+    live.quad = null;
+    live.stable = 0;
+    const c = $('#liveOverlay');
+    if (c) c.getContext('2d').clearRect(0, 0, c.width, c.height);
+  }
+
   function stopCamera() {
+    stopLive();
     if (state.stream) { state.stream.getTracks().forEach((t) => t.stop()); state.stream = null; }
     const v = $('#video');
     if (v) v.srcObject = null;
@@ -349,9 +428,10 @@
     c.height = v.videoHeight;
     const ctx = c.getContext('2d');
     ctx.drawImage(v, 0, 0);
+    const preset = live.stable >= 3 && live.quad ? live.quad.map((p) => p.slice()) : null;
     stopCamera();
     const data = ctx.getImageData(0, 0, c.width, c.height).data;
-    openReview({ data, w: c.width, h: c.height }, false);
+    openReview({ data, w: c.width, h: c.height }, false, preset);
   }
 
   /* ---------- Importação ---------- */
@@ -415,8 +495,8 @@
     $('#shadowToggle').checked = !!shadows;
   }
 
-  function openReview(img, fromImport) {
-    const d = detect(img);
+  function openReview(img, fromImport, presetQuad) {
+    const d = presetQuad ? { quad: presetQuad, auto: true } : detect(img);
     state.current = {
       img,
       bitmap: canvasFromRGBA(img),

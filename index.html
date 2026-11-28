@@ -82,6 +82,7 @@
     <section id="camera" class="view" hidden>
       <div class="camera-wrap">
         <video id="video" playsinline muted autoplay></video>
+        <canvas id="liveOverlay" class="live-overlay" aria-hidden="true"></canvas>
         <p id="camHint" class="hint" data-i18n="camera.hint">Enquadre a folha inteira dentro da tela.</p>
       </div>
       <label class="radio toggle"><input id="batchToggle" type="checkbox"> <span data-i18n="camera.batch">Modo lote (volta à câmera após cada página)</span></label>
@@ -101,6 +102,7 @@
 
       <h2 data-i18n="review.filter">Filtro</h2>
       <div class="chips" id="filterGroup" role="group" aria-label="Filtro de digitalização">
+        <button type="button" class="chip" data-filter="auto" data-i18n="filter.auto">Automático (recomendado)</button>
         <button type="button" class="chip" data-filter="original" data-i18n="filter.original">Cor original</button>
         <button type="button" class="chip" data-filter="gray" data-i18n="filter.gray">Cinza</button>
         <button type="button" class="chip" data-filter="bw" data-i18n="filter.bw">Preto e branco</button>

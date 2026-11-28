@@ -131,7 +131,10 @@
       'settings.current': 'Atual',
       'protection.biometric': 'Biometria',
       'protection.password': 'Senha',
-      'protection.none': 'Não configurada'
+      'protection.none': 'Não configurada',
+      'filter.auto': 'Automático (recomendado)',
+      'camera.searching': 'Procurando a folha…',
+      'camera.detected': 'Folha encontrada. Toque em Capturar.'
     },
     'en': {
       'app.brand': 'Azure Scanner',
@@ -257,7 +260,10 @@
       'settings.current': 'Current',
       'protection.biometric': 'Biometrics',
       'protection.password': 'Password',
-      'protection.none': 'Not set'
+      'protection.none': 'Not set',
+      'filter.auto': 'Automatic (recommended)',
+      'camera.searching': 'Looking for the sheet…',
+      'camera.detected': 'Sheet found. Tap Capture.'
     }
   };
 
