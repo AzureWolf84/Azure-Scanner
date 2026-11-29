@@ -1,5 +1,14 @@
 # Histórico de versões
 
+## 1.4.0
+- Novo layout: tema escuro profissional, botão grande de digitalizar na tela inicial e confirmação fixa na revisão.
+- Captura com painel inferior: filtros, câmera, zoom e disparo grande ao alcance do polegar.
+
+## 1.3.2
+- Nomes das câmeras pelo tipo real (ângulo amplo, principal, aproximação, macro), em português.
+- Mensagem de folha detectada removida: o aviso aparece só quando a folha não é encontrada.
+- Filtro automático: remoção de ruído do sensor antes do ajuste de iluminação.
+
 ## 1.3.1
 - Versão em HTML único: um arquivo que abre direto no Chrome, sem instalar nem publicar.
 - Sem registro de service worker quando o app roda como arquivo local.

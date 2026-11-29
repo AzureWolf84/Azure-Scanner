@@ -295,15 +295,27 @@
    * Estima o fundo (papel) com o máximo por célula de `cell` px, interpolado de forma bilinear,
    * e normaliza cada canal: c * 255 / fundo. Texto escuro permanece escuro.
    */
-  Core.removeShadows = function (rgba, w, h, cell, gain) {
+  Core.removeShadows = function (rgba, w, h, cell, gain, robust) {
     cell = cell || 16;
     gain = gain || 1;
     const gw = Math.ceil(w / cell), gh = Math.ceil(h / cell);
     const bg = new Float32Array(gw * gh * 3);
+    // robust: usa o percentil 70 da célula (ignora picos de ruído); senão, o máximo (comportamento antigo)
+    const buf = robust ? new Uint8Array(cell * cell) : null;
     for (let gy = 0; gy < gh; gy++) {
       for (let gx = 0; gx < gw; gx++) {
         const mx = [0, 0, 0];
         const y1 = Math.min(h, (gy + 1) * cell), x1 = Math.min(w, (gx + 1) * cell);
+        const k = (gy * gw + gx) * 3;
+        if (robust) {
+          for (let c = 0; c < 3; c++) {
+            let m = 0;
+            for (let y = gy * cell; y < y1; y++) for (let x = gx * cell; x < x1; x++) buf[m++] = rgba[(y * w + x) * 4 + c];
+            const sorted = buf.subarray(0, m).sort();
+            bg[k + c] = sorted[Math.floor(m * 0.7)];
+          }
+          continue;
+        }
         for (let y = gy * cell; y < y1; y++) {
           for (let x = gx * cell; x < x1; x++) {
             const i = (y * w + x) * 4;
@@ -312,7 +324,6 @@
             if (rgba[i + 2] > mx[2]) mx[2] = rgba[i + 2];
           }
         }
-        const k = (gy * gw + gx) * 3;
         bg[k] = mx[0]; bg[k + 1] = mx[1]; bg[k + 2] = mx[2];
       }
     }
@@ -383,9 +394,10 @@
       // Iluminação corrigida, papel branco e tinta mais escura (curva gama no canal).
       // O papel (255) permanece branco; só os tons médios e escuros são reforçados.
       const cell = Math.max(12, Math.round(Math.min(w, h) / 60));
-      const flat = Core.removeShadows(rgba, w, h, cell, 1.12);
+      const clean = Core.despeckle(rgba, w, h);
+      const flat = Core.removeShadows(clean.data, w, h, cell, 1.12, true);
       const lut = new Uint8ClampedArray(256);
-      for (let v = 0; v < 256; v++) lut[v] = 255 * Math.pow(v / 255, 2.0) + 0.5;
+      for (let v = 0; v < 256; v++) lut[v] = 255 * Math.pow(v / 255, 1.8) + 0.5;
       for (let i = 0; i < n * 4; i += 4) {
         out[i] = lut[flat.data[i]];
         out[i + 1] = lut[flat.data[i + 1]];
@@ -395,7 +407,8 @@
       return { data: out, w, h };
     }
     if (mode === 'bw') {
-      const flat = Core.removeShadows(rgba, w, h, Math.max(12, Math.round(Math.min(w, h) / 60)), 1.0);
+      const clean = Core.despeckle(rgba, w, h);
+      const flat = Core.removeShadows(clean.data, w, h, Math.max(12, Math.round(Math.min(w, h) / 60)), 1.0, true);
       const g = Core.toGray(flat.data, w, h);
       const bin = Core.adaptiveBinarize(g, w, h);
       for (let j = 0, o = 0; j < n; j++, o += 4) {
@@ -638,16 +651,55 @@
   };
 
   /**
-   * Classifica um dispositivo de vídeo pelo rótulo, para mostrar o tipo ao usuário.
-   * Os rótulos dependem do fabricante; a classificação é apenas uma dica visual.
+   * Classifica uma câmera pelo rótulo (frontal/traseira) e, quando disponíveis, pelas
+   * capacidades reais do sensor (zoom e distância mínima de foco).
+   * Retorna { facing: 'front'|'back'|'unknown', kind: 'front'|'main'|'wide'|'tele'|'macro'|'back' }.
+   * Sem capacidades conhecidas, a câmera traseira fica como 'back' (nome genérico).
    */
-  Core.describeCamera = function (label, index) {
-    const l = String(label || '');
-    if (/macro/i.test(l)) return { kind: 'macro', name: l || 'Câmera ' + (index + 1) };
-    if (/ultra|wide|grande/i.test(l)) return { kind: 'ultrawide', name: l || 'Câmera ' + (index + 1) };
-    if (/tele|zoom|telephoto/i.test(l)) return { kind: 'telephoto', name: l || 'Câmera ' + (index + 1) };
-    if (/front|frontal|user/i.test(l)) return { kind: 'front', name: l || 'Câmera ' + (index + 1) };
-    return { kind: 'main', name: l || 'Câmera ' + (index + 1) };
+  Core.classifyCamera = function (label, caps) {
+    const l = String(label || '').toLowerCase();
+    const facing = /front|frontal|user/.test(l) ? 'front' : /back|traseira|environment/.test(l) ? 'back' : 'unknown';
+    if (facing === 'front') return { facing, kind: 'front' };
+    if (!caps) return { facing, kind: 'back' };
+    const z = caps.zoom;
+    const fd = caps.focusDistance;
+    if (fd && typeof fd.min === 'number' && fd.min > 0 && fd.min < 0.12) return { facing: 'back', kind: 'macro' };
+    if (z && typeof z.min === 'number' && z.min < 1) return { facing: 'back', kind: 'wide' };
+    if (z && typeof z.max === 'number' && z.max >= 2) return { facing: 'back', kind: 'tele' };
+    return { facing: 'back', kind: 'main' };
+  };
+
+  /**
+   * Remoção de poeira e pontos isolados (ruído do sensor) sem apagar traços finos:
+   * só altera um pixel quando ele é mais escuro (ou mais claro) que TODOS os 8 vizinhos
+   * por uma margem. Traços de texto, com vizinhos escuros, são preservados.
+   */
+  Core.despeckle = function (rgba, w, h, margin) {
+    margin = margin == null ? 22 : margin;
+    const n = w * h;
+    const out = new Uint8ClampedArray(n * 4);
+    out.set(rgba.subarray(0, n * 4));
+    const nb = new Float32Array(8);
+    for (let y = 1; y < h - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        const j = y * w + x, o = j * 4;
+        for (let c = 0; c < 3; c++) {
+          let k = 0;
+          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+            if (dx || dy) nb[k++] = rgba[((y + dy) * w + (x + dx)) * 4 + c];
+          }
+          let mn = Infinity, mx = -Infinity;
+          for (let t = 0; t < 8; t++) { if (nb[t] < mn) mn = nb[t]; if (nb[t] > mx) mx = nb[t]; }
+          const v = rgba[o + c];
+          if (v < mn - margin || v > mx + margin) {
+            // mediana dos 8 vizinhos (média dos dois valores centrais)
+            const sorted = Array.from(nb).sort((p, q) => p - q);
+            out[o + c] = (sorted[3] + sorted[4]) / 2 + 0.5;
+          }
+        }
+      }
+    }
+    return { data: out, w, h };
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = Core;

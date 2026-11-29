@@ -319,14 +319,31 @@
     return navigator.mediaDevices.getUserMedia({ video, audio: false });
   }
 
+  function showCamFilter() {
+    document.querySelectorAll('#camFilters .chip').forEach((b) => {
+      b.setAttribute('aria-pressed', String(b.dataset.filter === state.defaults.filter));
+    });
+  }
+
+  const CAM_KEY = 'azure-scanner.camKinds';
+  function loadCamKinds() {
+    try { return JSON.parse(localStorage.getItem(CAM_KEY) || '{}'); } catch (e) { return {}; }
+  }
+  function saveCamKind(deviceId, kind) {
+    const map = loadCamKinds();
+    if (map[deviceId] === kind) return;
+    map[deviceId] = kind;
+    try { localStorage.setItem(CAM_KEY, JSON.stringify(map)); } catch (e) { /* armazenamento indisponível */ }
+  }
+
   async function populateCameraSelect() {
     const sel = $('#cameraSelect');
     const devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput' && d.deviceId);
     sel.textContent = '';
-    devs.forEach((d, i) => {
-      const info = Core.describeCamera(d.label, i);
-      const suffix = info.kind === 'macro' ? ' · ' + I18N.t('camera.macro') : '';
-      sel.appendChild(new Option(info.name + suffix, d.deviceId));
+    const known = loadCamKinds();
+    devs.forEach((d) => {
+      const kind = known[d.deviceId] || Core.classifyCamera(d.label, null).kind;
+      sel.appendChild(new Option(I18N.t('camera.kind.' + kind), d.deviceId));
     });
     sel.value = cam.deviceId || '';
     sel.hidden = devs.length < 2;
@@ -354,6 +371,7 @@
 
   async function startCamera(deviceId) {
     show('camera');
+    showCamFilter();
     $('#camHint').textContent = state.identity
       ? I18N.t('camera.hintIdentity', { side: I18N.t(state.identity.step === 'front' ? 'camera.front' : 'camera.back') })
       : I18N.t('camera.hint');
@@ -362,6 +380,9 @@
       cam.track = state.stream.getVideoTracks()[0];
       cam.deviceId = cam.track.getSettings().deviceId || cam.deviceId;
       cam.caps = cam.track.getCapabilities ? cam.track.getCapabilities() : {};
+      if (cam.deviceId && cam.caps && (cam.caps.zoom || cam.caps.focusDistance)) {
+        saveCamKind(cam.deviceId, Core.classifyCamera(cam.track.label, cam.caps).kind);
+      }
       if (cam.caps.width && cam.caps.height) {
         await cam.track.applyConstraints({
           width: { ideal: cam.caps.width.max },
@@ -628,10 +649,9 @@
     drawReview();
   }
 
+  // Só avisa quando a folha NÃO foi detectada; quando foi, nenhuma mensagem é exibida.
   function setReviewStatus(auto) {
-    $('#reviewStatus').textContent = auto
-      ? I18N.t('review.detected')
-      : I18N.t('review.notDetected');
+    $('#reviewStatus').textContent = auto ? '' : I18N.t('review.notDetected');
   }
 
   function drawReview() {
@@ -1593,6 +1613,12 @@
     $('#btnNew').addEventListener('click', () => startCamera());
     $('#btnCapture').addEventListener('click', captureFrame);
     $('#cameraSelect').addEventListener('change', (e) => { stopCamera(); startCamera(e.target.value); });
+    document.querySelectorAll('#camFilters .chip').forEach((b) => {
+      b.addEventListener('click', () => {
+        state.defaults.filter = b.dataset.filter;
+        showCamFilter();
+      });
+    });
     $('#zoomRange').addEventListener('input', (e) => applyCamera({ zoom: +e.target.value }));
     setupTapFocus();
     $('#btnCancelCamera').addEventListener('click', () => {

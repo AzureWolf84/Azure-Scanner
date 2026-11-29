@@ -23,7 +23,7 @@
     <!-- Biblioteca -->
     <section id="home" class="view">
       <div class="actions">
-        <button id="btnNew" class="primary" type="button" data-i18n="btn.new">Nova digitalização</button>
+        <button id="btnNew" class="primary hero-scan" type="button" data-i18n="btn.new">Nova digitalização</button>
         <label class="secondary" for="importInput" data-i18n="btn.import">Importar imagem</label>
         <input id="importInput" type="file" accept="image/*" multiple hidden>
         <button id="btnVault" class="secondary" type="button" data-i18n="btn.vault">Documentos de identidade 🔒</button>
@@ -85,7 +85,7 @@
       <ul id="vaultList" class="library"></ul>
     </section>
 
-    <!-- Câmera -->
+    <!-- Câmera: captura com painel inferior (filtros e disparo) -->
     <section id="camera" class="view" hidden>
       <div class="camera-wrap">
         <video id="video" playsinline muted autoplay></video>
@@ -93,18 +93,27 @@
         <div id="focusRing" class="focus-ring" hidden></div>
         <p id="camHint" class="hint" data-i18n="camera.hint">Enquadre a folha inteira dentro da tela.</p>
       </div>
-      <div class="cam-controls">
-        <label class="field cam-select"><span data-i18n="camera.select">Câmera</span>
-          <select id="cameraSelect" aria-label="Câmera"></select>
-        </label>
-        <label class="field cam-zoom"><span data-i18n="camera.zoom">Zoom</span>
-          <input id="zoomRange" type="range" hidden aria-label="Zoom">
-        </label>
-      </div>
-      <label class="radio toggle"><input id="batchToggle" type="checkbox"> <span data-i18n="camera.batch">Modo lote (volta à câmera após cada página)</span></label>
-      <div class="actions">
-        <button id="btnCapture" class="primary" type="button" data-i18n="btn.capture">Capturar</button>
-        <button id="btnCancelCamera" class="secondary" type="button" data-i18n="btn.cancel">Cancelar</button>
+      <div class="cam-panel">
+        <div class="chips" id="camFilters" role="group" aria-label="Filtro" data-i18n-attr="aria-label:camera.filters">
+          <button type="button" class="chip" data-filter="auto" data-i18n="filter.auto">Automático (recomendado)</button>
+          <button type="button" class="chip" data-filter="bw" data-i18n="filter.bw">Preto e branco</button>
+          <button type="button" class="chip" data-filter="gray" data-i18n="filter.gray">Cinza</button>
+          <button type="button" class="chip" data-filter="original" data-i18n="filter.original">Cor original</button>
+        </div>
+        <div class="cam-controls">
+          <label class="field cam-select"><span data-i18n="camera.select">Câmera</span>
+            <select id="cameraSelect" aria-label="Câmera"></select>
+          </label>
+          <label class="field cam-zoom"><span data-i18n="camera.zoom">Zoom</span>
+            <input id="zoomRange" type="range" hidden aria-label="Zoom">
+          </label>
+        </div>
+        <label class="radio toggle"><input id="batchToggle" type="checkbox"> <span data-i18n="camera.batch">Modo lote (volta à câmera após cada página)</span></label>
+        <div class="shutter-row">
+          <button id="btnCancelCamera" class="secondary" type="button" data-i18n="btn.cancel">Cancelar</button>
+          <button id="btnCapture" class="primary" type="button" aria-label="Capturar" data-i18n-attr="aria-label:btn.capture"></button>
+          <span style="min-width:96px"></span>
+        </div>
       </div>
     </section>
 
@@ -128,7 +137,7 @@
       <label class="radio toggle"><input id="restoreToggle" type="checkbox"> <span data-i18n="review.restore">Restaurar foto (poeira, cor e nitidez)</span></label>
       <label class="radio toggle"><input id="bookToggle" type="checkbox"> <span data-i18n="review.book">Livro aberto (dividir página dupla em duas páginas)</span></label>
 
-      <div class="actions">
+      <div class="actions review-bar">
         <button id="btnPreview" class="secondary" type="button" data-i18n="btn.preview">Pré-visualizar</button>
         <button id="btnFormula" class="secondary" type="button" data-i18n="btn.formula">Extrair fórmula (LaTeX)</button>
         <button id="btnConfirmCrop" class="primary" type="button" data-i18n="btn.confirmPage">Confirmar página</button>

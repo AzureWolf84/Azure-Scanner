@@ -1,24 +1,17 @@
 :root {
-  --primary: #0b4f8a;
-  --primary-dark: #083a66;
-  --accent: #1f9bd7;
-  --bg: #f4f7fb;
-  --surface: #ffffff;
-  --text: #1c2630;
-  --muted: #5b6b7a;
-  --danger: #b3261e;
-  --radius: 10px;
-  color-scheme: light;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #0f1720;
-    --surface: #17222e;
-    --text: #e8eef4;
-    --muted: #9fb0c0;
-    color-scheme: dark;
-  }
+  --primary: #3d8bff;
+  --primary-dark: #2a6fd6;
+  --accent: #3d8bff;
+  --bg: #0f1115;
+  --surface: #181b21;
+  --surface-2: #20242c;
+  --text: #f2f4f7;
+  --muted: #9aa3b2;
+  --border: #2c313b;
+  --danger: #ff6b6b;
+  --on-primary: #ffffff;
+  --radius: 12px;
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -213,3 +206,20 @@ button:focus-visible, label.secondary:focus-within, input:focus-visible {
 .changelog { font-size: .9rem; color: var(--muted); }
 .changelog h4 { margin: 12px 0 4px; color: var(--text); font-size: .95rem; }
 .changelog ul { margin: 0; padding-left: 18px; }
+
+/* ---------- Layout combinado B + F (escuro, ação única, painel de captura) ---------- */
+.topbar { background: var(--surface); border-bottom: 1px solid var(--border); }
+.topbar .logo { color: var(--primary); }
+button.primary { background: var(--primary); color: var(--on-primary); }
+button.primary:hover { background: var(--primary-dark); }
+button.secondary, label.secondary { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+.hero-scan { width: 100%; min-height: 92px; font-size: 19px; font-weight: 500; border-radius: 18px; }
+.review-bar { position: sticky; bottom: 0; background: var(--surface); padding: 12px; margin: 14px -16px 0; border-top: 1px solid var(--border); z-index: 4; justify-content: space-between; }
+.review-bar #btnConfirmCrop { min-height: 56px; min-width: 56%; font-size: 17px; }
+.cam-panel { position: sticky; bottom: 0; background: var(--surface); border-radius: 18px 18px 0 0; padding: 12px 14px calc(12px + env(safe-area-inset-bottom, 0px)); margin: 0 -16px; border-top: 1px solid var(--border); z-index: 4; }
+.cam-panel .chips { margin-bottom: 10px; }
+.cam-panel .shutter-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.cam-panel #btnCapture { width: 84px; height: 84px; min-height: 84px; border-radius: 50%; padding: 0; font-size: 0; background: #fff; border: 5px solid var(--surface-2); box-shadow: 0 0 0 2px #fff; }
+.cam-panel #btnCapture::after { content: ''; display: block; width: 62px; height: 62px; border-radius: 50%; background: var(--primary); margin: auto; }
+.cam-panel #btnCancelCamera { min-width: 96px; }
+.cam-panel .cam-controls { margin: 0 0 8px; }

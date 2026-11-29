@@ -152,7 +152,15 @@
       'caps.install': 'Instalação como app',
       'common.yes': 'Sim',
       'common.no': 'Não',
-      'settings.installDone': 'App instalado.'
+      'settings.installDone': 'App instalado.',
+      'camera.kind.back': 'Câmera traseira',
+      'camera.kind.main': 'Câmera traseira principal',
+      'camera.kind.wide': 'Câmera traseira de ângulo amplo',
+      'camera.kind.tele': 'Câmera traseira de aproximação',
+      'camera.kind.macro': 'Câmera traseira macro (textos pequenos)',
+      'camera.kind.front': 'Câmera frontal (selfie)',
+      'camera.kind.unknown': 'Câmera',
+      'camera.filters': 'Filtros de digitalização'
     },
     'en': {
       'app.brand': 'Azure Scanner',
@@ -299,7 +307,15 @@
       'caps.install': 'Install as app',
       'common.yes': 'Yes',
       'common.no': 'No',
-      'settings.installDone': 'App installed.'
+      'settings.installDone': 'App installed.',
+      'camera.kind.back': 'Rear camera',
+      'camera.kind.main': 'Main rear camera',
+      'camera.kind.wide': 'Wide-angle rear camera',
+      'camera.kind.tele': 'Zoom rear camera',
+      'camera.kind.macro': 'Macro rear camera (small text)',
+      'camera.kind.front': 'Front camera (selfie)',
+      'camera.kind.unknown': 'Camera',
+      'camera.filters': 'Scan filters'
     }
   };
 
