@@ -160,7 +160,14 @@
       'camera.kind.macro': 'Câmera traseira macro (textos pequenos)',
       'camera.kind.front': 'Câmera frontal (selfie)',
       'camera.kind.unknown': 'Câmera',
-      'camera.filters': 'Filtros de digitalização'
+      'camera.filters': 'Filtros de digitalização',
+      'settings.quality': 'Qualidade da digitalização',
+      'settings.autoCapture': 'Captura automática quando a folha estiver parada',
+      'settings.autoRotate': 'Corrigir a inclinação automaticamente',
+      'settings.sharpen': 'Nitidez do filtro automático',
+      'sharpen.light': 'Leve',
+      'sharpen.medium': 'Média',
+      'sharpen.strong': 'Forte'
     },
     'en': {
       'app.brand': 'Azure Scanner',
@@ -315,7 +322,14 @@
       'camera.kind.macro': 'Macro rear camera (small text)',
       'camera.kind.front': 'Front camera (selfie)',
       'camera.kind.unknown': 'Camera',
-      'camera.filters': 'Scan filters'
+      'camera.filters': 'Scan filters',
+      'settings.quality': 'Scan quality',
+      'settings.autoCapture': 'Auto-capture when the sheet is still',
+      'settings.autoRotate': 'Automatically straighten skewed text',
+      'settings.sharpen': 'Automatic filter sharpness',
+      'sharpen.light': 'Light',
+      'sharpen.medium': 'Medium',
+      'sharpen.strong': 'Strong'
     }
   };
 

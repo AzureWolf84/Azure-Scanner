@@ -57,6 +57,16 @@
       <div class="actions">
         <button id="btnRemoveAll" class="secondary danger" type="button" data-i18n="btn.removeAll">Remover todos os modelos</button>
       </div>
+      <h2 data-i18n="settings.quality">Qualidade da digitalização</h2>
+      <label class="radio toggle"><input id="autoCaptureToggle" type="checkbox"> <span data-i18n="settings.autoCapture">Captura automática quando a folha estiver parada</span></label>
+      <label class="radio toggle"><input id="autoRotateToggle" type="checkbox"> <span data-i18n="settings.autoRotate">Corrigir a inclinação automaticamente</span></label>
+      <label class="field"><span data-i18n="settings.sharpen">Nitidez do filtro automático</span>
+        <select id="sharpenSelect">
+          <option value="leve" data-i18n="sharpen.light">Leve</option>
+          <option value="media" data-i18n="sharpen.medium">Média</option>
+          <option value="forte" data-i18n="sharpen.strong">Forte</option>
+        </select>
+      </label>
       <h2 data-i18n="settings.protection">Proteção dos documentos de identidade</h2>
       <p class="hint"><span data-i18n="settings.current">Atual</span>: <strong id="protectionCurrent">…</strong></p>
       <div class="actions">

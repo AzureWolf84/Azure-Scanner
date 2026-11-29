@@ -511,9 +511,14 @@
     }
     if (!state.identity) $('#camHint').textContent = I18N.t(live.stable >= 3 ? 'camera.detected' : 'camera.searching');
     drawLive();
+    if (autoCaptureOn() && live.stable >= 8 && !live.firing && !state.identity && state.stream) {
+      live.firing = true;
+      captureFrame();
+    }
   }
 
   function startLive() {
+    live.firing = false;
     live.quad = null;
     live.stable = 0;
     live.last = 0;
@@ -615,7 +620,7 @@
     let cur = img;
     if (restore) cur = Core.restorePhoto(cur.data, cur.w, cur.h);
     if (shadows) cur = Core.removeShadows(cur.data, cur.w, cur.h);
-    return Core.applyFilter(cur.data, cur.w, cur.h, filter);
+    return Core.applyFilter(cur.data, cur.w, cur.h, filter, { sharpen: sharpenAmount() });
   }
 
   function setFilterUI(filter, shadows) {
@@ -757,7 +762,8 @@
     btn.disabled = true;
     try {
       await new Promise((r) => setTimeout(r, 30));
-      const warped = Core.warp(cur.img.data, cur.img.w, cur.img.h, cur.quad, 2480);
+      const warpedRaw = Core.warp(cur.img.data, cur.img.w, cur.img.h, cur.quad, 2480);
+      const warped = autoRotateOn() ? Core.deskew(warpedRaw.data, warpedRaw.w, warpedRaw.h) : warpedRaw;
       if (state.identity) { await confirmIdentityFace(cur, warped); return; }
       const parts = cur.book ? splitSpreadParts(warped) : [warped];
       for (const part of parts) {
@@ -1688,6 +1694,9 @@
     $('#langSelect').addEventListener('change', (e) => applyLanguage(e.target.value));
     $('#btnRemoveAll').addEventListener('click', removeAllModels);
     $('#btnInstall').addEventListener('click', installApp);
+    $('#autoCaptureToggle').addEventListener('change', (e) => localStorage.setItem('azure-scanner.autoCapture', e.target.checked ? 'on' : 'off'));
+    $('#autoRotateToggle').addEventListener('change', (e) => localStorage.setItem('azure-scanner.autoRotate', e.target.checked ? 'on' : 'off'));
+    $('#sharpenSelect').addEventListener('change', (e) => localStorage.setItem('azure-scanner.sharpen', e.target.value));
     $('#btnProtection').addEventListener('click', changeProtection);
     $('#btnIdentityNew').addEventListener('click', startIdentityCapture);
     $('#btnVaultLock').addEventListener('click', () => { lockVault(); toast('Cofre bloqueado.'); });
@@ -1710,6 +1719,20 @@
 
   async function requestPersistence() {
     try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) { /* opcional */ }
+  }
+
+  /* ---------- Preferências de qualidade ---------- */
+  function autoCaptureOn() { return localStorage.getItem('azure-scanner.autoCapture') !== 'off'; }
+  function autoRotateOn() { return localStorage.getItem('azure-scanner.autoRotate') !== 'off'; }
+  function sharpenAmount() {
+    const level = localStorage.getItem('azure-scanner.sharpen') || 'media';
+    return { leve: 0.35, media: 0.6, forte: 1.0 }[level] || 0.6;
+  }
+
+  function loadQualitySettings() {
+    $('#autoCaptureToggle').checked = autoCaptureOn();
+    $('#autoRotateToggle').checked = autoRotateOn();
+    $('#sharpenSelect').value = localStorage.getItem('azure-scanner.sharpen') || 'media';
   }
 
   /* ---------- Versão, atualização, instalação e diagnóstico ---------- */
@@ -1812,6 +1835,7 @@
     fillLangSelect();
     updateModelsTotal();
     updateProtectionLabel();
+    loadQualitySettings();
   }
 
   async function removeAllModels() {

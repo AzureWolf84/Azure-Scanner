@@ -386,7 +386,7 @@
    * - bw: preto e branco por limiar de Otsu.
    * - contrast: ajuste de níveis entre os percentis 1% e 99% (cor preservada).
    */
-  Core.applyFilter = function (rgba, w, h, mode) {
+  Core.applyFilter = function (rgba, w, h, mode, opts) {
     const n = w * h;
     const out = new Uint8ClampedArray(n * 4);
     if (mode === 'original' || !mode) { out.set(rgba.subarray ? rgba.subarray(0, n * 4) : rgba); return { data: out, w, h }; }
@@ -396,15 +396,18 @@
       const cell = Math.max(12, Math.round(Math.min(w, h) / 60));
       const clean = Core.despeckle(rgba, w, h);
       const flat = Core.removeShadows(clean.data, w, h, cell, 1.12, true);
+      const wb = Core.paperWhiteBalance(flat.data, w, h);
       const lut = new Uint8ClampedArray(256);
       for (let v = 0; v < 256; v++) lut[v] = 255 * Math.pow(v / 255, 1.8) + 0.5;
+      const toned = new Uint8ClampedArray(n * 4);
       for (let i = 0; i < n * 4; i += 4) {
-        out[i] = lut[flat.data[i]];
-        out[i + 1] = lut[flat.data[i + 1]];
-        out[i + 2] = lut[flat.data[i + 2]];
-        out[i + 3] = 255;
+        toned[i] = lut[wb.data[i]];
+        toned[i + 1] = lut[wb.data[i + 1]];
+        toned[i + 2] = lut[wb.data[i + 2]];
+        toned[i + 3] = 255;
       }
-      return { data: out, w, h };
+      const amount = opts && opts.sharpen != null ? opts.sharpen : 0.6;
+      return Core.sharpen(toned, w, h, amount, 6);
     }
     if (mode === 'bw') {
       const clean = Core.despeckle(rgba, w, h);
@@ -700,6 +703,136 @@
       }
     }
     return { data: out, w, h };
+  };
+
+  /**
+   * Equilíbrio de branco pelo papel: usa só os pixels claros (o papel), não a imagem inteira.
+   * Corrige a dominante de cor da luz ambiente sem distorcer a tinta. Ganhos limitados.
+   */
+  Core.paperWhiteBalance = function (rgba, w, h) {
+    const n = w * h;
+    const L = new Float32Array(n);
+    for (let j = 0, i = 0; j < n; j++, i += 4) L[j] = 0.299 * rgba[i] + 0.587 * rgba[i + 1] + 0.114 * rgba[i + 2];
+    const sorted = Float32Array.from(L).sort();
+    const thr = sorted[Math.floor(n * 0.6)];
+    let sr = 0, sg = 0, sb = 0, cnt = 0;
+    for (let j = 0, i = 0; j < n; j++, i += 4) {
+      if (L[j] >= thr) { sr += rgba[i]; sg += rgba[i + 1]; sb += rgba[i + 2]; cnt++; }
+    }
+    const out = new Uint8ClampedArray(n * 4);
+    out.set(rgba.subarray(0, n * 4));
+    if (!cnt) return { data: out, w, h };
+    const mr = sr / cnt, mg = sg / cnt, mb = sb / cnt;
+    const mean = (mr + mg + mb) / 3 || 1;
+    const gain = [mean / (mr || 1), mean / (mg || 1), mean / (mb || 1)].map((g) => Math.min(1.25, Math.max(0.8, g)));
+    for (let i = 0; i < n * 4; i += 4) {
+      for (let c = 0; c < 3; c++) {
+        const v = out[i + c] * gain[c];
+        out[i + c] = v > 255 ? 255 : v + 0.5;
+      }
+    }
+    return { data: out, w, h };
+  };
+
+  /**
+   * Nitidez com limiar: realça só bordas reais (|detalhe| acima de threshold).
+   * Evita amplificar o ruído dos fundos lisos. amount: 0 a 1.
+   */
+  Core.sharpen = function (rgba, w, h, amount, threshold) {
+    const n = w * h;
+    const out = new Uint8ClampedArray(n * 4);
+    out.set(rgba.subarray(0, n * 4));
+    if (!amount) return { data: out, w, h };
+    threshold = threshold == null ? 6 : threshold;
+    const L = new Float32Array(n);
+    for (let j = 0, i = 0; j < n; j++, i += 4) L[j] = 0.299 * rgba[i] + 0.587 * rgba[i + 1] + 0.114 * rgba[i + 2];
+    for (let y = 1; y < h - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        const j = y * w + x;
+        let sum = 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) sum += L[j + dy * w + dx];
+        const detail = L[j] - sum / 9;
+        if (Math.abs(detail) < threshold) continue;
+        const o = j * 4;
+        for (let c = 0; c < 3; c++) {
+          const v = out[o + c] + amount * detail;
+          out[o + c] = v < 0 ? 0 : v > 255 ? 255 : v + 0.5;
+        }
+      }
+    }
+    return { data: out, w, h };
+  };
+
+  /** Rotaciona a imagem em torno do centro (bilinear, mesmo tamanho, fundo branco). */
+  Core.rotate = function (rgba, w, h, deg) {
+    const rad = deg * Math.PI / 180, cos = Math.cos(rad), sin = Math.sin(rad);
+    const cx = (w - 1) / 2, cy = (h - 1) / 2;
+    const out = new Uint8ClampedArray(w * h * 4).fill(255);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const dx = x - cx, dy = y - cy;
+        const sx = cos * dx + sin * dy + cx, sy = -sin * dx + cos * dy + cy;
+        if (sx < 0 || sy < 0 || sx > w - 1 || sy > h - 1) continue;
+        const x0 = Math.floor(sx), y0 = Math.floor(sy);
+        const x1 = Math.min(w - 1, x0 + 1), y1 = Math.min(h - 1, y0 + 1);
+        const fx = sx - x0, fy = sy - y0;
+        const o = (y * w + x) * 4;
+        for (let c = 0; c < 3; c++) {
+          const top = rgba[(y0 * w + x0) * 4 + c] * (1 - fx) + rgba[(y0 * w + x1) * 4 + c] * fx;
+          const bot = rgba[(y1 * w + x0) * 4 + c] * (1 - fx) + rgba[(y1 * w + x1) * 4 + c] * fx;
+          out[o + c] = top * (1 - fy) + bot * fy + 0.5;
+        }
+        out[o + 3] = 255;
+      }
+    }
+    return { data: out, w, h };
+  };
+
+  /**
+   * Estima a inclinação do texto (em graus) pelo perfil de projeção: o ângulo que
+   * concentra mais tinta em linhas nítidas (maior variância do perfil) é o das linhas.
+   */
+  Core.estimateSkew = function (rgba, w, h, maxDeg) {
+    maxDeg = maxDeg || 8;
+    const s = Math.min(1, 360 / Math.max(w, h));
+    const sw = Math.max(2, Math.round(w * s)), sh = Math.max(2, Math.round(h * s));
+    const g = new Float32Array(sw * sh);
+    for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) {
+      const sx = Math.min(w - 1, Math.floor(x / s)), sy = Math.min(h - 1, Math.floor(y / s));
+      const i = (sy * w + sx) * 4;
+      g[y * sw + x] = 0.299 * rgba[i] + 0.587 * rgba[i + 1] + 0.114 * rgba[i + 2];
+    }
+    const bytes = new Uint8Array(sw * sh);
+    for (let k = 0; k < bytes.length; k++) bytes[k] = Math.round(g[k]);
+    const thr = Core.otsuThreshold(bytes); // separa tinta do papel
+    const inkX = [], inkY = [];
+    for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) {
+      if (g[y * sw + x] < thr) { inkX.push(x - sw / 2); inkY.push(y - sh / 2); }
+    }
+    if (inkX.length < 30) return 0;
+    const bins = sw + sh + 4, off = bins / 2;
+    let best = 0, bestVar = -1;
+    for (let a = -maxDeg; a <= maxDeg; a += 0.25) {
+      const rad = a * Math.PI / 180, c = Math.cos(rad), sn = Math.sin(rad);
+      const prof = new Float64Array(bins);
+      for (let k = 0; k < inkX.length; k++) {
+        const r = Math.round(-inkX[k] * sn + inkY[k] * c + off);
+        if (r >= 0 && r < bins) prof[r]++;
+      }
+      let mean = 0; for (let b = 0; b < bins; b++) mean += prof[b];
+      mean /= bins;
+      let v = 0; for (let b = 0; b < bins; b++) v += (prof[b] - mean) * (prof[b] - mean);
+      if (v > bestVar) { bestVar = v; best = a; }
+    }
+    return best;
+  };
+
+  /** Corrige a inclinação se for relevante (>= 0,3 graus). Retorna a imagem endireitada. */
+  Core.deskew = function (rgba, w, h) {
+    const angle = Core.estimateSkew(rgba, w, h);
+    if (Math.abs(angle) < 0.3) return { data: rgba, w, h, angle: 0 };
+    const r = Core.rotate(rgba, w, h, -angle);
+    return { data: r.data, w, h, angle };
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = Core;

@@ -4,9 +4,14 @@
 (function (root) {
   'use strict';
   const APP = {
-    version: '1.4.0',
+    version: '1.5.0',
     build: '2026-11-28',
     changelog: [
+      { version: '1.5.0', items: [
+        'Qualidade: equilíbrio de branco pelo papel, nitidez com limiar (padrão média) e menos ruído.',
+        'Correção automática da inclinação do texto, com opção para desligar.',
+        'Captura automática quando a folha estiver parada, com opção para desligar.'
+      ] },
       { version: '1.4.0', items: [
         'Novo layout: tema escuro profissional, botão grande de digitalizar na tela inicial e confirmação fixa na revisão.',
         'Captura com painel inferior: filtros, câmera, zoom e disparo grande ao alcance do polegar.'
