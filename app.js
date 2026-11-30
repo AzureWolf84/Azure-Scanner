@@ -1800,6 +1800,8 @@
     $('#btnTourPrev').addEventListener('click', tourPrev);
     $('#btnProtection').addEventListener('click', changeProtection);
     $('#btnUndo').addEventListener('click', undoPage);
+    $('#btnRotateL').addEventListener('click', () => rotateCurrent(-1));
+    $('#btnRotateR').addEventListener('click', () => rotateCurrent(1));
     $('#skinToggle').addEventListener('change', (e) => localStorage.setItem('azure-scanner.removeSkin', e.target.checked ? 'on' : 'off'));
     $('#btnExport').addEventListener('click', exportData);
     $('#btnWipe').addEventListener('click', wipeAll);
@@ -1923,6 +1925,18 @@
     m.style.left = (clientX - 60) + 'px';
     m.style.top = (clientY - 170) + 'px';
     m.hidden = false;
+  }
+
+  /** Gira a foto em revisão 90 graus; os cantos da folha acompanham a imagem. */
+  function rotateCurrent(dir) {
+    const cur = state.current;
+    if (!cur) return;
+    cur.quad = Core.rotateQuad(cur.quad, cur.img.w, cur.img.h, dir);
+    const r = Core.rotate90(cur.img.data, cur.img.w, cur.img.h, dir);
+    cur.img = { data: r.data, w: r.w, h: r.h };
+    cur.bitmap = canvasFromRGBA(cur.img);
+    $('#previewWrap').hidden = true;
+    drawReview();
   }
 
   function undoPage() {

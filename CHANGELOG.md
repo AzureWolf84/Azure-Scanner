@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 1.7.1
+- Área da câmera ocupa a maior parte da tela; controles compactados.
+- Botões para girar a foto 90 graus após a captura; os cantos da folha acompanham a imagem.
+
 ## 1.7.0
 - Qualidade do PDF: Leve (para e-mail), Padrão e Impressão.
 - Recorte automático de margens escuras e remoção opcional de dedos e mãos.

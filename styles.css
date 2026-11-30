@@ -265,3 +265,20 @@ button.secondary, label.secondary { background: var(--surface-2); color: var(--t
 .chip { min-height: 48px; }
 
 .doc-thumb { width: 64px; height: auto; border-radius: 6px; float: left; margin: 0 12px 6px 0; background: #fff; }
+
+/* Área da câmera: ocupa a maior parte da tela; o painel de controles fica compacto */
+#camera { display: flex; flex-direction: column; min-height: calc(100dvh - 118px); }
+#camera .camera-wrap { flex: 1 1 auto; min-height: 50vh; display: flex; flex-direction: column; justify-content: center; background: #000; }
+#camera #video { flex: 1 1 auto; min-height: 0; width: 100%; height: 100%; max-height: none; object-fit: contain; }
+#camera .camera-wrap .hint { position: absolute; left: 0; right: 0; bottom: 6px; margin: 0; text-align: center; color: #fff; text-shadow: 0 1px 4px #000; font-size: .9rem; pointer-events: none; }
+.cam-panel { padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)); }
+.cam-panel .chips { flex-wrap: nowrap; overflow-x: auto; gap: 6px; margin-bottom: 8px; padding-bottom: 2px; }
+.cam-panel .chip { min-height: 40px; padding: 6px 12px; white-space: nowrap; font-size: .88rem; }
+.cam-panel .cam-controls { margin: 0 0 4px; gap: 8px; }
+.cam-panel .field { margin: 4px 0; }
+.cam-panel .field span { font-size: .85rem; margin-bottom: 2px; display: inline-block; }
+.cam-panel select { min-height: 40px; }
+.cam-panel .toggle { margin: 2px 0; font-size: .9rem; }
+.cam-panel .shutter-row { margin-top: 6px; }
+.cam-panel #btnCapture { width: 72px; height: 72px; min-height: 72px; }
+.cam-panel #btnCapture::after { width: 54px; height: 54px; }

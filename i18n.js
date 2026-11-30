@@ -200,7 +200,9 @@
       'terms.title': 'Termo de uso e privacidade',
       'terms.text': 'Seus documentos ficam somente neste aparelho. Nenhum dado é enviado a servidores. Você pode exportar ou apagar seus dados a qualquer momento em Configurações.',
       'terms.check': 'Li e aceito o termo de uso e privacidade.',
-      'terms.accept': 'Aceitar e continuar'
+      'terms.accept': 'Aceitar e continuar',
+      'btn.rotateLeft': 'Girar à esquerda',
+      'btn.rotateRight': 'Girar à direita'
     },
     'en': {
       'app.brand': 'Azure Scanner',
@@ -395,7 +397,9 @@
       'terms.title': 'Terms of use and privacy',
       'terms.text': 'Your documents stay only on this device. No data is sent to servers. You can export or delete your data at any time in Settings.',
       'terms.check': 'I have read and accept the terms of use and privacy.',
-      'terms.accept': 'Accept and continue'
+      'terms.accept': 'Accept and continue',
+      'btn.rotateLeft': 'Rotate left',
+      'btn.rotateRight': 'Rotate right'
     }
   };
 

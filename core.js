@@ -1085,6 +1085,28 @@
     return out;
   };
 
+  /** Gira a imagem em 90 graus: dir > 0 = sentido horário; dir < 0 = anti-horário. */
+  Core.rotate90 = function (rgba, w, h, dir) {
+    const out = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const nx = dir > 0 ? h - 1 - y : y;
+      const ny = dir > 0 ? x : w - 1 - x;
+      const si = (y * w + x) * 4, di = (ny * h + nx) * 4;
+      out[di] = rgba[si]; out[di + 1] = rgba[si + 1]; out[di + 2] = rgba[si + 2]; out[di + 3] = rgba[si + 3];
+    }
+    return { data: out, w: h, h: w };
+  };
+
+  /**
+   * Gira o quadrilátero junto com a imagem. A ordem [TL, TR, BR, BL] é mantida:
+   * ao girar no sentido horário, o novo TL é o antigo BL; no anti-horário, o novo TL é o antigo TR.
+   */
+  Core.rotateQuad = function (quad, w, h, dir) {
+    const map = (p) => (dir > 0 ? [h - 1 - p[1], p[0]] : [p[1], w - 1 - p[0]]);
+    const q = quad.map(map);
+    return dir > 0 ? [q[3], q[0], q[1], q[2]] : [q[1], q[2], q[3], q[0]];
+  };
+
   if (typeof module !== 'undefined' && module.exports) module.exports = Core;
   else root.Core = Core;
 })(typeof self !== 'undefined' ? self : this);

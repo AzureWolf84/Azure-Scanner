@@ -4,9 +4,13 @@
 (function (root) {
   'use strict';
   const APP = {
-    version: '1.7.0',
+    version: '1.7.1',
     build: '2026-11-28',
     changelog: [
+      { version: '1.7.1', items: [
+        'Área da câmera ocupa a maior parte da tela; controles compactados.',
+        'Botões para girar a foto 90 graus após a captura; os cantos da folha acompanham a imagem.'
+      ] },
       { version: '1.7.0', items: [
         'Qualidade do PDF: Leve (para e-mail), Padrão e Impressão.',
         'Recorte automático de margens escuras e remoção opcional de dedos e mãos.',
