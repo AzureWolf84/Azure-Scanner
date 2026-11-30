@@ -1,13 +1,13 @@
 /* Azure Scanner - service worker. VERSION precisa ser igual a version.js (conferido por build.py).
  * Chrome só instala uma nova versão do service worker quando este arquivo muda; por isso a
  * versão fica escrita aqui, e não importada de outro arquivo. */
-const VERSION = '1.5.0';
+const VERSION = '1.7.0';
 const CACHE = 'azure-scanner-app-' + VERSION;
 const MODELS = 'azure-scanner-models'; // modelos de OCR/tradução/fórmulas (gerenciados pelo app)
 const SHELL = [
   './', './index.html', './styles.css', './version.js', './core.js', './i18n.js', './ocr.js',
   './identity.js', './translate.js', './latex.js', './app.js', './manifest.json',
-  './icon-192.png', './icon-512.png',
+  './icon-192.png', './icon-512.png', './background.jpg',
   // motores: opcionais (instalados por fetch-vendor.sh); a instalação não falha sem eles
   './tesseract.min.js', './worker.min.js', './tesseract-core-simd-lstm.wasm.js',
   './tesseract-core-lstm.wasm.js', './transformers.min.js', './ort.min.js'

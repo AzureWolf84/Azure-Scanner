@@ -11,9 +11,14 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <div id="splash" class="splash" aria-hidden="true">
+    <img src="icon-192.png" alt="" width="120" height="120">
+    <p class="splash-name">Azure Scanner</p>
+  </div>
+
   <header class="topbar">
     <div class="brand">
-      <span class="logo" aria-hidden="true">▣</span>
+      <img class="logo-img" src="icon-192.png" alt="" width="32" height="32">
       <h1 data-i18n="app.brand">Azure Scanner</h1>
     </div>
     <button id="btnSettings" class="topbtn" type="button" data-i18n="btn.settings">Configurações</button>
@@ -67,6 +72,16 @@
           <option value="forte" data-i18n="sharpen.strong">Forte</option>
         </select>
       </label>
+      <label class="radio toggle"><input id="shutterToggle" type="checkbox"> <span data-i18n="settings.shutter">Som do obturador na captura</span></label>
+      <label class="radio toggle"><input id="skinToggle" type="checkbox"> <span data-i18n="settings.removeSkin">Remover dedos e mãos da imagem</span></label>
+      <h2 data-i18n="settings.trash">Lixeira</h2>
+      <p class="hint" data-i18n="settings.trashHint">Documentos excluídos ficam aqui por 30 dias.</p>
+      <ul id="trashList" class="library"></ul>
+      <h2 data-i18n="settings.data">Meus dados</h2>
+      <div class="actions">
+        <button id="btnExport" class="secondary" type="button" data-i18n="settings.export">Exportar meus dados (ZIP)</button>
+        <button id="btnWipe" class="secondary danger" type="button" data-i18n="settings.wipe">Apagar todos os meus dados</button>
+      </div>
       <h2 data-i18n="settings.protection">Proteção dos documentos de identidade</h2>
       <p class="hint"><span data-i18n="settings.current">Atual</span>: <strong id="protectionCurrent">…</strong></p>
       <div class="actions">
@@ -174,6 +189,7 @@
       <div class="actions">
         <button id="btnAddPage" class="secondary" type="button" data-i18n="btn.addPage">Adicionar página</button>
         <button id="btnGenerate" class="primary" type="button" data-i18n="btn.generate">Gerar PDF</button>
+        <button id="btnUndo" class="secondary" type="button" data-i18n="btn.undo">Desfazer última página</button>
         <button id="btnDiscard" class="ghost" type="button" data-i18n="btn.discard">Descartar</button>
       </div>
     </section>
@@ -198,6 +214,13 @@
         </label>
         <p id="ocrHint" class="hint"></p>
       </fieldset>
+      <label class="field"><span data-i18n="save.profile">Qualidade do PDF</span>
+        <select id="pdfProfile">
+          <option value="leve" data-i18n="profile.light">Leve (para e-mail)</option>
+          <option value="padrao" selected data-i18n="profile.standard">Padrão</option>
+          <option value="impressao" data-i18n="profile.print">Impressão (máxima)</option>
+        </select>
+      </label>
       <fieldset class="field">
         <legend data-i18n="save.format">Formato</legend>
         <label class="radio"><input type="radio" name="mode" value="multi" checked> <span data-i18n="save.multi">Várias páginas em um único PDF</span></label>
@@ -248,6 +271,42 @@
   <div id="updateBanner" class="update-banner" role="status" hidden>
     <span id="updateText"></span>
     <button id="btnReload" class="primary small" type="button" data-i18n="update.reload">Recarregar</button>
+  </div>
+
+  <!-- Tour da primeira abertura -->
+  <div id="tourDialog" class="dialog" hidden role="dialog" aria-modal="true" aria-labelledby="tourTitle">
+    <div class="dialog-card tour-card">
+      <h2 id="tourTitle" data-i18n="tour.title">Como digitalizar</h2>
+      <p id="tourText" class="tour-text"></p>
+      <p id="tourDots" class="tour-dots" aria-hidden="true"></p>
+      <div class="actions">
+        <button id="btnTourPrev" class="ghost" type="button" data-i18n="btn.back">Voltar</button>
+        <button id="btnTourNext" class="primary" type="button" data-i18n="btn.next">Próximo</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Visualizador do documento -->
+  <div id="viewerDialog" class="viewer" hidden role="dialog" aria-modal="true" aria-labelledby="viewerTitle">
+    <div class="viewer-bar">
+      <strong id="viewerTitle"></strong>
+      <button id="btnViewerClose" class="ghost" type="button" data-i18n="btn.close">Fechar</button>
+    </div>
+    <iframe id="viewerFrame" title="Documento" src="about:blank"></iframe>
+  </div>
+
+  <div id="magnifier" class="magnifier" hidden aria-hidden="true"><canvas id="magCanvas" width="240" height="240"></canvas></div>
+
+  <!-- Termo de uso (primeiro acesso) -->
+  <div id="termsDialog" class="dialog" hidden role="dialog" aria-modal="true" aria-labelledby="termsTitle">
+    <div class="dialog-card">
+      <h2 id="termsTitle" data-i18n="terms.title">Termo de uso e privacidade</h2>
+      <p class="hint" data-i18n="terms.text">Seus documentos ficam somente neste aparelho. Nenhum dado é enviado a servidores. Você pode exportar ou apagar seus dados a qualquer momento em Configurações.</p>
+      <label class="radio toggle"><input id="termsCheck" type="checkbox"> <span data-i18n="terms.check">Li e aceito o termo de uso e privacidade.</span></label>
+      <div class="actions">
+        <button id="btnTermsOk" class="primary" type="button" disabled data-i18n="terms.accept">Aceitar e continuar</button>
+      </div>
+    </div>
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>

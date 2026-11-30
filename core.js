@@ -835,6 +835,256 @@
     return { data: r.data, w, h, angle };
   };
 
+  /**
+   * Detecção de quadrilátero por bordas e transformada de Hough (folhas e caixas/objetos).
+   * 1) bordas (Sobel) em imagem reduzida; 2) Hough: linhas com mais votos;
+   * 3) escolhe duas famílias (quase horizontais e quase verticais) e a combinação de 4 cantos
+   * convexa, dentro da imagem, com maior pontuação (votos x área). Retorna [TL,TR,BR,BL] ou null.
+   */
+  Core.detectQuad = function (rgba, w, h) {
+    const s = Math.min(1, 320 / Math.max(w, h));
+    const sw = Math.max(8, Math.round(w * s)), sh = Math.max(8, Math.round(h * s));
+    const g = new Float32Array(sw * sh);
+    for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) {
+      const sx = Math.min(w - 1, Math.floor(x / s)), sy = Math.min(h - 1, Math.floor(y / s));
+      const i = (sy * w + sx) * 4;
+      g[y * sw + x] = 0.299 * rgba[i] + 0.587 * rgba[i + 1] + 0.114 * rgba[i + 2];
+    }
+    // suavização 3x3 para reduzir ruído antes das bordas
+    const gb = new Float32Array(sw * sh);
+    for (let y = 1; y < sh - 1; y++) for (let x = 1; x < sw - 1; x++) {
+      let t = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) t += g[(y + dy) * sw + (x + dx)];
+      gb[y * sw + x] = t / 9;
+    }
+    const mag = new Float32Array(sw * sh);
+    const mags = [];
+    for (let y = 1; y < sh - 1; y++) for (let x = 1; x < sw - 1; x++) {
+      const j = y * sw + x;
+      const gx = -gb[j - sw - 1] + gb[j - sw + 1] - 2 * gb[j - 1] + 2 * gb[j + 1] - gb[j + sw - 1] + gb[j + sw + 1];
+      const gy = -gb[j - sw - 1] - 2 * gb[j - sw] - gb[j - sw + 1] + gb[j + sw - 1] + 2 * gb[j + sw] + gb[j + sw + 1];
+      mag[j] = Math.hypot(gx, gy);
+      mags.push(mag[j]);
+    }
+    const sortedM = Float32Array.from(mags).sort();
+    const thr = Math.max(40, sortedM[Math.floor(sortedM.length * 0.9)]);
+    const ex = [], ey = [];
+    const edgeMask = new Uint8Array(sw * sh);
+    for (let y = 1; y < sh - 1; y++) for (let x = 1; x < sw - 1; x++) {
+      if (mag[y * sw + x] >= thr) { ex.push(x); ey.push(y); edgeMask[y * sw + x] = 1; }
+    }
+    const support = (a, b) => {
+      // fração de pontos ao longo do lado que têm borda real a até 2 px
+      let hit = 0, n = 40;
+      for (let k = 0; k < n; k++) {
+        const t = (k + 0.5) / n;
+        const x = Math.round(a[0] + (b[0] - a[0]) * t), y = Math.round(a[1] + (b[1] - a[1]) * t);
+        let ok = false;
+        for (let dy = -2; dy <= 2 && !ok; dy++) for (let dx = -2; dx <= 2 && !ok; dx++) {
+          const xx = x + dx, yy = y + dy;
+          if (xx >= 0 && yy >= 0 && xx < sw && yy < sh && edgeMask[yy * sw + xx]) ok = true;
+        }
+        if (ok) hit++;
+      }
+      return hit / n;
+    };
+    if (ex.length < 20) return null;
+
+    // Hough: theta 0..179 graus, rho em pixels
+    const rhoMax = Math.ceil(Math.hypot(sw, sh));
+    const nRho = 2 * rhoMax + 1;
+    const cosT = new Float32Array(180), sinT = new Float32Array(180);
+    for (let t = 0; t < 180; t++) { cosT[t] = Math.cos(t * Math.PI / 180); sinT[t] = Math.sin(t * Math.PI / 180); }
+    const acc = new Float32Array(180 * nRho);
+    for (let k = 0; k < ex.length; k++) {
+      const x = ex[k], y = ey[k];
+      for (let t = 0; t < 180; t++) {
+        const r = Math.round(x * cosT[t] + y * sinT[t]) + rhoMax;
+        acc[t * nRho + r] += 1;
+      }
+    }
+    // picos com supressão de vizinhança (linhas parecidas contam uma vez)
+    const minVotes = Math.max(18, 0.35 * Math.min(sw, sh));
+    const cells = [];
+    for (let t = 0; t < 180; t++) for (let r = 0; r < nRho; r++) {
+      const v = acc[t * nRho + r];
+      if (v >= minVotes) cells.push([v, t, r]);
+    }
+    cells.sort((a, b) => b[0] - a[0]);
+    const lines = [];
+    for (const c of cells) {
+      if (lines.length >= 140) break;
+      let near = false;
+      for (const l of lines) {
+        const dt = Math.min(Math.abs(l.t - c[1]), 180 - Math.abs(l.t - c[1]));
+        if (dt <= 2 && Math.abs(l.r - (c[2] - rhoMax)) <= 3) { near = true; break; }
+      }
+      if (!near) lines.push({ v: c[0], t: c[1], r: c[2] - rhoMax });
+    }
+    // famílias: horizontais (normal perto de 90°) e verticais (normal perto de 0° ou 180°)
+    const onBorder = (l) => {
+      const a = Math.abs(l.r);
+      if (Math.min(l.t, Math.abs(180 - l.t)) <= 40) return a <= 4 || Math.abs(a - (sw - 1)) <= 4; // vertical
+      return a <= 4 || Math.abs(a - (sh - 1)) <= 4; // horizontal
+    };
+    const usable = lines.filter((l) => !onBorder(l));
+    // 12 candidatos por família: linhas de texto não podem tomar todas as vagas
+    const H = usable.filter((l) => Math.abs(l.t - 90) <= 40).slice(0, 12);
+    const V = usable.filter((l) => Math.min(l.t, Math.abs(180 - l.t)) <= 40).slice(0, 12);
+    const inter = (a, b) => {
+      const ta = a.t * Math.PI / 180, tb = b.t * Math.PI / 180;
+      const ca = Math.cos(ta), sa = Math.sin(ta), cb = Math.cos(tb), sb = Math.sin(tb);
+      const det = ca * sb - sa * cb;
+      if (Math.abs(det) < 0.25) return null;
+      const x = (a.r * sb - sa * b.r) / det;
+      const y = (ca * b.r - a.r * cb) / det;
+      return [x, y];
+    };
+    const minSep = 0.2 * Math.min(sw, sh);
+    let best = null, bestScore = 0;
+    const minArea = 0.12 * sw * sh;
+    for (let i = 0; i < H.length; i++) for (let j = i + 1; j < H.length; j++) {
+      if (Math.abs(H[i].r - H[j].r) < minSep) continue;
+      for (let k = 0; k < V.length; k++) for (let m = k + 1; m < V.length; m++) {
+        if (Math.abs(V[k].r - V[m].r) < minSep) continue;
+        const pts = [inter(H[i], V[k]), inter(H[i], V[m]), inter(H[j], V[k]), inter(H[j], V[m])];
+        if (pts.some((p) => !p)) continue;
+        const tol = 0.08;
+        if (pts.some((p) => p[0] < -tol * sw || p[0] > (1 + tol) * sw || p[1] < -tol * sh || p[1] > (1 + tol) * sh)) continue;
+        // ordena em sentido horário a partir do canto superior esquerdo
+        const cx = pts.reduce((a, p) => a + p[0], 0) / 4, cy = pts.reduce((a, p) => a + p[1], 0) / 4;
+        const ord = pts.slice().sort((p, q) => Math.atan2(p[1] - cy, p[0] - cx) - Math.atan2(q[1] - cy, q[0] - cx));
+        let start = 0;
+        for (let q = 1; q < 4; q++) if (ord[q][0] + ord[q][1] < ord[start][0] + ord[start][1]) start = q;
+        const quad = [0, 1, 2, 3].map((q) => ord[(start + q) % 4]);
+        // convexo
+        let sign = 0, convex = true;
+        for (let q = 0; q < 4 && convex; q++) {
+          const a = quad[q], b = quad[(q + 1) % 4], c = quad[(q + 2) % 4];
+          const cr = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+          if (Math.abs(cr) < 1e-6) { convex = false; break; }
+          const sg = Math.sign(cr);
+          if (sign === 0) sign = sg; else if (sg !== sign) convex = false;
+        }
+        if (!convex) continue;
+        let area = 0;
+        for (let q = 0; q < 4; q++) { const a = quad[q], b = quad[(q + 1) % 4]; area += a[0] * b[1] - b[0] * a[1]; }
+        area = Math.abs(area) / 2;
+        if (area < minArea || area > 0.98 * sw * sh) continue;
+        // nenhum lado pode ser uma faixa fina (evita falsos contornos de linhas de texto)
+        const minSide = 0.15 * Math.min(sw, sh);
+        if (quad.some((p, q) => Math.hypot(quad[(q + 1) % 4][0] - p[0], quad[(q + 1) % 4][1] - p[1]) < minSide)) continue;
+        let sup = 0;
+        for (let q = 0; q < 4; q++) sup += support(quad[q], quad[(q + 1) % 4]);
+        sup /= 4;
+        if (sup < 0.35) continue;
+        const score = (H[i].v + H[j].v + V[k].v + V[m].v) * Math.sqrt(area / (sw * sh)) * (0.5 + sup);
+        if (score > bestScore) { bestScore = score; best = quad; }
+      }
+    }
+    if (!best) return null;
+    const f = 1 / s;
+    return best.map((p) => [p[0] * f, p[1] * f]);
+  };
+
+  /** Recorte de margens escuras (mesa, fundo) nas bordas: só remove faixas escuras, até maxFrac. */
+  Core.trimMargins = function (rgba, w, h, maxFrac) {
+    maxFrac = maxFrac == null ? 0.08 : maxFrac;
+    const lum = (x, y) => { const i = (y * w + x) * 4; return 0.299 * rgba[i] + 0.587 * rgba[i + 1] + 0.114 * rgba[i + 2]; };
+    const rowDark = (y) => { let t = 0; for (let x = 0; x < w; x++) t += lum(x, y); return t / w < 60; };
+    const colDark = (x) => { let t = 0; for (let y = 0; y < h; y++) t += lum(x, y); return t / h < 60; };
+    let top = 0, bottom = h - 1, left = 0, right = w - 1;
+    const maxH = Math.floor(h * maxFrac), maxW = Math.floor(w * maxFrac);
+    while (top < maxH && top < bottom && rowDark(top)) top++;
+    while (h - 1 - bottom < maxH && bottom > top && rowDark(bottom)) bottom--;
+    while (left < maxW && left < right && colDark(left)) left++;
+    while (w - 1 - right < maxW && right > left && colDark(right)) right--;
+    const nw = right - left + 1, nh = bottom - top + 1;
+    const out = new Uint8ClampedArray(nw * nh * 4);
+    for (let y = 0; y < nh; y++) out.set(rgba.subarray(((y + top) * w + left) * 4, ((y + top) * w + left + nw) * 4), y * nw * 4);
+    return { data: out, w: nw, h: nh, trimmed: { top, bottom: h - 1 - bottom, left, right: w - 1 - right } };
+  };
+
+  /**
+   * Remoção de pele (mão ou dedo na imagem): pixels de cor de pele (YCbCr) são trocados
+   * pela média dos vizinhos que não são pele, numa janela 7x7. Pixels sem vizinho limpo ficam.
+   */
+  Core.removeSkin = function (rgba, w, h) {
+    const n = w * h;
+    const out = new Uint8ClampedArray(n * 4);
+    out.set(rgba.subarray(0, n * 4));
+    const skin = new Uint8Array(n);
+    for (let j = 0, i = 0; j < n; j++, i += 4) {
+      const r = rgba[i], g = rgba[i + 1], b = rgba[i + 2];
+      const cb = 128 - 0.1687 * r - 0.3313 * g + 0.5 * b;
+      const cr = 128 + 0.5 * r - 0.4187 * g - 0.0813 * b;
+      skin[j] = (cb >= 77 && cb <= 127 && cr >= 133 && cr <= 173 && r > g && r > 95) ? 1 : 0;
+    }
+    // busca em anéis crescentes (3, 6, 9, 12 px) até achar vizinhos que não são pele
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const j = y * w + x;
+      if (!skin[j]) continue;
+      for (const R of [3, 6, 9, 12]) {
+        let sr = 0, sg = 0, sb = 0, c = 0;
+        for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+          const xx = x + dx, yy = y + dy;
+          if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+          const k = yy * w + xx;
+          if (skin[k]) continue;
+          sr += rgba[k * 4]; sg += rgba[k * 4 + 1]; sb += rgba[k * 4 + 2]; c++;
+        }
+        if (c) { out[j * 4] = sr / c; out[j * 4 + 1] = sg / c; out[j * 4 + 2] = sb / c; break; }
+      }
+    }
+    return { data: out, w, h, skinPixels: skin.reduce((a, v) => a + v, 0) };
+  };
+
+  /** Perfis de saída do PDF: lado máximo em pixels e qualidade JPEG. */
+  Core.PDF_PROFILES = {
+    leve: { maxSide: 1400, quality: 0.7, label: 'Leve (para e-mail)' },
+    padrao: { maxSide: 2480, quality: 0.85, label: 'Padrão' },
+    impressao: { maxSide: 3500, quality: 0.93, label: 'Impressão (máxima)' }
+  };
+
+  /** Ids de documentos da lixeira vencidos (mais de `days` dias desde deletedAt). */
+  Core.expiredTrashIds = function (docs, now, days) {
+    const limit = (days == null ? 30 : days) * 24 * 3600 * 1000;
+    return docs.filter((d) => d.deletedAt && now - d.deletedAt > limit).map((d) => d.id);
+  };
+
+  /** Monta um arquivo ZIP sem compressão (método store) com CRC-32. files: [{name, data}]. */
+  Core.buildZip = function (files) {
+    const crcTable = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+    const crc32 = (d) => { let c = 0xFFFFFFFF; for (let i = 0; i < d.length; i++) c = crcTable[(c ^ d[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+    const enc = new TextEncoder();
+    const parts = [], central = [];
+    let offset = 0;
+    for (const f of files) {
+      const name = enc.encode(f.name), data = f.data, crc = crc32(data);
+      const lh = new DataView(new ArrayBuffer(30));
+      lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true);
+      lh.setUint16(8, 0, true); lh.setUint32(14, crc, true); lh.setUint32(18, data.length, true);
+      lh.setUint32(22, data.length, true); lh.setUint16(26, name.length, true);
+      parts.push(new Uint8Array(lh.buffer), name, data);
+      const ch = new DataView(new ArrayBuffer(46));
+      ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true);
+      ch.setUint16(8, 0x0800, true); ch.setUint32(16, crc, true); ch.setUint32(20, data.length, true);
+      ch.setUint32(24, data.length, true); ch.setUint16(28, name.length, true); ch.setUint32(42, offset, true);
+      central.push(new Uint8Array(ch.buffer), name);
+      offset += 30 + name.length + data.length;
+    }
+    const cdSize = central.reduce((a, p) => a + p.length, 0);
+    const end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
+    end.setUint32(12, cdSize, true); end.setUint32(16, offset, true);
+    const all = [...parts, ...central, new Uint8Array(end.buffer)];
+    const total = all.reduce((a, p) => a + p.length, 0);
+    const out = new Uint8Array(total);
+    let pos = 0;
+    for (const p of all) { out.set(p, pos); pos += p.length; }
+    return out;
+  };
+
   if (typeof module !== 'undefined' && module.exports) module.exports = Core;
   else root.Core = Core;
 })(typeof self !== 'undefined' ? self : this);

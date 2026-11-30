@@ -88,6 +88,13 @@ def write_bundle(path, version):
         return '<script>\n' + code + '\n</script>'
 
     html = re.sub(r'<script src="([^"]+)"></script>', inline, html)
+
+    import base64
+    def data_uri(name, mime):
+        raw = open(os.path.join(ROOT, name), 'rb').read()
+        return f'data:{mime};base64,' + base64.b64encode(raw).decode('ascii')
+    html = html.replace("url('background.jpg')", f"url('{data_uri('background.jpg', 'image/jpeg')}')")
+    html = html.replace('src="icon-192.png"', f'src="{data_uri("icon-192.png", "image/png")}"')
     html = html.replace('<body>', '<body>\n<script>window.AZURE_BUNDLE = true;</script>', 1)
     html = html.replace('<title>Azure Scanner</title>', f'<title>Azure Scanner {version}</title>', 1)
     if re.search(r'<(script|link)[^>]+(src|href)="(?!https?:)[^"]+"', html):

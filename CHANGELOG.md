@@ -1,5 +1,27 @@
 # Histórico de versões
 
+## 1.7.0
+- Qualidade do PDF: Leve (para e-mail), Padrão e Impressão.
+- Recorte automático de margens escuras e remoção opcional de dedos e mãos.
+- Miniaturas da primeira página na biblioteca.
+- Lixeira por 30 dias, com restaurar e excluir definitivamente.
+- Lupa ao ajustar os cantos, botão de desfazer a última página e gesto de voltar pela borda.
+- Alvos de toque de pelo menos 48 px.
+- Termo de uso e privacidade no primeiro acesso.
+- Exportar todos os dados em ZIP e apagar todos os dados do aparelho.
+
+## 1.6.0
+- Detecção de folhas e caixas por bordas e linhas, com validação de suporte de borda e sem confundir a borda da imagem.
+- Tela de abertura com o ícone e tour de três passos na primeira abertura.
+- Visualizar o PDF dentro do app.
+- Retorno de vibração na captura e som do obturador opcional.
+- Correção: o plano de fundo agora aparece.
+- Lista de testes em aparelho (TESTES-APARELHO.md).
+
+## 1.5.1
+- Nova identidade visual: ícone do app na barra superior e no instalável, e plano de fundo na tela.
+- Imagens embutidas no HTML único, sem arquivos externos.
+
 ## 1.5.0
 - Qualidade: equilíbrio de branco pelo papel, nitidez com limiar (padrão média) e menos ruído.
 - Correção automática da inclinação do texto, com opção para desligar.

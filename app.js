@@ -143,7 +143,7 @@
   }
 
   async function renderLibrary() {
-    const docs = (await listDocs()).filter((d) => d.kind !== 'identity').sort((a, b) => b.createdAt - a.createdAt);
+    const docs = (await listDocs()).filter((d) => d.kind !== 'identity' && !d.deletedAt).sort((a, b) => b.createdAt - a.createdAt);
     state.lastDocs = docs;
     refreshFolderControls(docs);
 
@@ -175,6 +175,13 @@
   function documentItem(d) {
     const li = document.createElement('li');
 
+    if (d.thumb) {
+      const img = document.createElement('img');
+      img.className = 'doc-thumb';
+      img.alt = '';
+      img.src = URL.createObjectURL(d.thumb);
+      li.appendChild(img);
+    }
     const name = document.createElement('div');
     name.className = 'doc-name';
     name.textContent = d.name;
@@ -220,6 +227,7 @@
 
     const actions = document.createElement('div');
     actions.className = 'doc-actions';
+    actions.appendChild(actionButton(I18N.t('btn.view'), 'secondary', () => openViewer(d)));
     actions.appendChild(actionButton(I18N.t('btn.open'), 'secondary', () => openDocument(d)));
     actions.appendChild(actionButton(I18N.t('btn.install'), 'secondary', () => downloadDocument(d)));
     if (d.ocrText) actions.appendChild(actionButton(I18N.t('btn.copyText'), 'secondary', () => copyText(d)));
@@ -248,6 +256,45 @@
     const url = URL.createObjectURL(d.pdf);
     window.open(url, '_blank');
     setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+
+  let viewerUrl = null;
+  function openViewer(d) {
+    if (viewerUrl) URL.revokeObjectURL(viewerUrl);
+    viewerUrl = URL.createObjectURL(d.pdf);
+    $('#viewerTitle').textContent = d.name;
+    $('#viewerFrame').src = viewerUrl;
+    $('#viewerDialog').hidden = false;
+  }
+  function closeViewer() {
+    $('#viewerDialog').hidden = true;
+    $('#viewerFrame').src = 'about:blank';
+    if (viewerUrl) { URL.revokeObjectURL(viewerUrl); viewerUrl = null; }
+  }
+
+  /* ---------- Tela de abertura e tour da primeira vez ---------- */
+  const TOUR_STEPS = ['tour.step1', 'tour.step2', 'tour.step3'];
+  let tourIndex = 0;
+  function renderTour() {
+    $('#tourText').textContent = I18N.t(TOUR_STEPS[tourIndex]);
+    $('#tourDots').textContent = TOUR_STEPS.map((_, i) => (i === tourIndex ? '●' : '○')).join(' ');
+    $('#btnTourPrev').hidden = tourIndex === 0;
+    $('#btnTourNext').textContent = I18N.t(tourIndex === TOUR_STEPS.length - 1 ? 'btn.start' : 'btn.next');
+  }
+  function openTour() { tourIndex = 0; renderTour(); $('#tourDialog').hidden = false; }
+  function finishTour() {
+    localStorage.setItem('azure-scanner.tourSeen', '1');
+    $('#tourDialog').hidden = true;
+  }
+  function tourNext() {
+    if (tourIndex === TOUR_STEPS.length - 1) { finishTour(); return; }
+    tourIndex++;
+    renderTour();
+  }
+  function tourPrev() { if (tourIndex > 0) { tourIndex--; renderTour(); } }
+  function showSplash() {
+    const s = $('#splash');
+    setTimeout(() => { s.classList.add('hide'); setTimeout(() => { s.hidden = true; }, 400); }, 1100);
   }
 
   function downloadDocument(d) {
@@ -302,9 +349,10 @@
   }
 
   async function removeDocument(d) {
-    if (!confirm('Excluir "' + d.name + '"? Esta ação não pode ser desfeita.')) return;
-    await deleteDoc(d.id);
-    toast('Documento excluído.');
+    if (!confirm('Mover "' + d.name + '" para a lixeira? Ele fica disponível por 30 dias.')) return;
+    const cur = await getDoc(d.id);
+    if (cur) { cur.deletedAt = Date.now(); await saveDoc(cur); }
+    toast('Movido para a lixeira.');
     renderLibrary();
   }
 
@@ -498,7 +546,7 @@
     const ctx = live.canvas.getContext('2d');
     ctx.drawImage(v, 0, 0, ww, hh);
     const px = ctx.getImageData(0, 0, ww, hh).data;
-    const corners = Core.detectCorners(Core.toGray(px, ww, hh), ww, hh);
+    const corners = Core.detectQuad(px, ww, hh) || Core.detectCorners(Core.toGray(px, ww, hh), ww, hh);
     if (corners) {
       const f = v.videoWidth / ww;
       const q = corners.map((p) => [p[0] * f, p[1] * f]);
@@ -543,7 +591,22 @@
     if (v) v.srcObject = null;
   }
 
+  function shutterFeedback() {
+    if (navigator.vibrate) navigator.vibrate(25);
+    if (localStorage.getItem('azure-scanner.shutterSound') !== 'on') return;
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator(), gain = ctx.createGain();
+      osc.frequency.value = 1400;
+      gain.gain.setValueAtTime(0.25, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.12);
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(); osc.stop(ctx.currentTime + 0.12);
+    } catch (e) { /* som indisponível */ }
+  }
+
   async function captureFrame() {
+    shutterFeedback();
     const v = $('#video');
     if (!v.videoWidth) { toast('Aguarde a câmera iniciar.'); return; }
     let bmp = null;
@@ -597,6 +660,8 @@
 
   /* ---------- Detecção e revisão ---------- */
   function detect(img) {
+    const q = Core.detectQuad(img.data, img.w, img.h);
+    if (q) return { quad: q, auto: true };
     const maxSide = 400;
     const k = Math.min(1, maxSide / Math.max(img.w, img.h));
     const sw = Math.max(2, Math.round(img.w * k));
@@ -715,6 +780,7 @@
         cur.drag = best;
         canvas.setPointerCapture(e.pointerId);
         e.preventDefault();
+        drawMagnifier(p[0], p[1], e.clientX, e.clientY);
       }
     });
     canvas.addEventListener('pointermove', (e) => {
@@ -722,8 +788,10 @@
       if (!cur || cur.drag < 0) return;
       cur.quad[cur.drag] = canvasToImage(e);
       drawReview();
+      const pm = cur.quad[cur.drag];
+      drawMagnifier(pm[0], pm[1], e.clientX, e.clientY);
     });
-    const end = () => { if (state.current) state.current.drag = -1; };
+    const end = () => { if (state.current) state.current.drag = -1; $('#magnifier').hidden = true; };
     canvas.addEventListener('pointerup', end);
     canvas.addEventListener('pointercancel', end);
   }
@@ -763,7 +831,9 @@
     try {
       await new Promise((r) => setTimeout(r, 30));
       const warpedRaw = Core.warp(cur.img.data, cur.img.w, cur.img.h, cur.quad, 2480);
-      const warped = autoRotateOn() ? Core.deskew(warpedRaw.data, warpedRaw.w, warpedRaw.h) : warpedRaw;
+      let warped = autoRotateOn() ? Core.deskew(warpedRaw.data, warpedRaw.w, warpedRaw.h) : warpedRaw;
+      warped = Core.trimMargins(warped.data, warped.w, warped.h);
+      if (removeSkinOn()) warped = Core.removeSkin(warped.data, warped.w, warped.h);
       if (state.identity) { await confirmIdentityFace(cur, warped); return; }
       const parts = cur.book ? splitSpreadParts(warped) : [warped];
       for (const part of parts) {
@@ -902,8 +972,9 @@
 
   /* ---------- Geração de PDF ---------- */
   /** Aplica borracha e filtro da página e codifica em JPEG (cache em page.rendered). */
-  async function renderPage(page) {
-    if (page.rendered) return page.rendered;
+  async function renderPage(page, profile) {
+    const prof = profile || Core.PDF_PROFILES.padrao;
+    if (page.rendered && page.renderedKey === prof.maxSide) return page.rendered;
     const bmp = await createImageBitmap(blobFromBytes(page.orig.jpeg, 'image/jpeg'));
     const c = document.createElement('canvas');
     c.width = bmp.width;
@@ -912,9 +983,32 @@
     if (bmp.close) bmp.close();
     const pixels = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
     const out = processPixels({ data: pixels, w: c.width, h: c.height }, page.filter, page.shadows, page.restore);
-    const jpeg = await encodeJpeg(canvasFromRGBA(out), 0.85);
-    page.rendered = { jpeg, w: out.w, h: out.h };
+    let canvas = canvasFromRGBA(out);
+    const big = Math.max(out.w, out.h);
+    if (big > prof.maxSide) {
+      const k = prof.maxSide / big;
+      const c2 = document.createElement('canvas');
+      c2.width = Math.round(out.w * k);
+      c2.height = Math.round(out.h * k);
+      c2.getContext('2d').drawImage(canvas, 0, 0, c2.width, c2.height);
+      canvas = c2;
+    }
+    const jpeg = await encodeJpeg(canvas, prof.quality);
+    page.rendered = { jpeg, w: canvas.width, h: canvas.height };
+    page.renderedKey = prof.maxSide;
     return page.rendered;
+  }
+
+  /** Miniatura pequena da primeira página, guardada com o documento. */
+  async function makeThumb(page) {
+    const bmp = await createImageBitmap(blobFromBytes(page.jpeg, 'image/jpeg'));
+    const tw = 160, th = Math.max(2, Math.round(bmp.height * tw / bmp.width));
+    const c = document.createElement('canvas');
+    c.width = tw;
+    c.height = th;
+    c.getContext('2d').drawImage(bmp, 0, 0, tw, th);
+    if (bmp.close) bmp.close();
+    return blobFromBytes(await encodeJpeg(c, 0.8), 'image/jpeg');
   }
 
   function openSaveDialog() {
@@ -939,13 +1033,16 @@
       const folder = cleanText($('#docFolder').value, 40);
       const now = Date.now();
       const rendered = [];
-      for (const p of state.session) rendered.push(await renderPage(p));
+      const profile = Core.PDF_PROFILES[$('#pdfProfile').value] || Core.PDF_PROFILES.padrao;
+      for (const p of state.session) rendered.push(await renderPage(p, profile));
+      const thumbs = [];
+      for (const r of rendered) thumbs.push(await makeThumb(r));
 
       const ocr = await runOcr(rendered); // null quando o OCR está desligado ou indisponível
       const docs = [];
       if (mode === 'multi') {
         const pages = rendered.map((r, i) => ({ jpeg: r.jpeg, w: r.w, h: r.h, words: ocr ? ocr.pages[i].words : undefined }));
-        docs.push({ id: uid(), name: base, createdAt: now, pageCount: rendered.length, folder, tags: [],
+        docs.push({ id: uid(), name: base, createdAt: now, pageCount: rendered.length, folder, tags: [], thumb: thumbs[0],
           ocrText: ocr ? joinPageTexts(ocr.pages.map((p) => p.text)) : '',
           ocrLang: ocr ? ocr.lang : '',
           pdf: blobFromBytes(Core.buildPdf(pages), 'application/pdf') });
@@ -953,7 +1050,7 @@
         rendered.forEach((r, i) => {
           const name = rendered.length > 1 ? base + ' - ' + (i + 1) : base;
           const page = { jpeg: r.jpeg, w: r.w, h: r.h, words: ocr ? ocr.pages[i].words : undefined };
-          docs.push({ id: uid(), name, createdAt: now + i, pageCount: 1, folder, tags: [],
+          docs.push({ id: uid(), name, createdAt: now + i, pageCount: 1, folder, tags: [], thumb: thumbs[i],
             ocrText: ocr ? ocr.pages[i].text : '', ocrLang: ocr ? ocr.lang : '',
             pdf: blobFromBytes(Core.buildPdf([page]), 'application/pdf') });
         });
@@ -1697,7 +1794,18 @@
     $('#autoCaptureToggle').addEventListener('change', (e) => localStorage.setItem('azure-scanner.autoCapture', e.target.checked ? 'on' : 'off'));
     $('#autoRotateToggle').addEventListener('change', (e) => localStorage.setItem('azure-scanner.autoRotate', e.target.checked ? 'on' : 'off'));
     $('#sharpenSelect').addEventListener('change', (e) => localStorage.setItem('azure-scanner.sharpen', e.target.value));
+    $('#shutterToggle').addEventListener('change', (e) => localStorage.setItem('azure-scanner.shutterSound', e.target.checked ? 'on' : 'off'));
+    $('#btnViewerClose').addEventListener('click', closeViewer);
+    $('#btnTourNext').addEventListener('click', tourNext);
+    $('#btnTourPrev').addEventListener('click', tourPrev);
     $('#btnProtection').addEventListener('click', changeProtection);
+    $('#btnUndo').addEventListener('click', undoPage);
+    $('#skinToggle').addEventListener('change', (e) => localStorage.setItem('azure-scanner.removeSkin', e.target.checked ? 'on' : 'off'));
+    $('#btnExport').addEventListener('click', exportData);
+    $('#btnWipe').addEventListener('click', wipeAll);
+    $('#termsCheck').addEventListener('change', (e) => { $('#btnTermsOk').disabled = !e.target.checked; });
+    $('#btnTermsOk').addEventListener('click', acceptTerms);
+    setupBackGesture();
     $('#btnIdentityNew').addEventListener('click', startIdentityCapture);
     $('#btnVaultLock').addEventListener('click', () => { lockVault(); toast('Cofre bloqueado.'); });
     document.addEventListener('visibilitychange', () => {
@@ -1733,6 +1841,8 @@
     $('#autoCaptureToggle').checked = autoCaptureOn();
     $('#autoRotateToggle').checked = autoRotateOn();
     $('#sharpenSelect').value = localStorage.getItem('azure-scanner.sharpen') || 'media';
+    $('#shutterToggle').checked = localStorage.getItem('azure-scanner.shutterSound') === 'on';
+    $('#skinToggle').checked = removeSkinOn();
   }
 
   /* ---------- Versão, atualização, instalação e diagnóstico ---------- */
@@ -1795,6 +1905,171 @@
     $('#btnReload').addEventListener('click', () => location.reload());
   }
 
+  /* ---------- Lupa, desfazer, gesto de voltar ---------- */
+  function drawMagnifier(ix, iy, clientX, clientY) {
+    const cur = state.current;
+    if (!cur) return;
+    const mc = $('#magCanvas'), ctx = mc.getContext('2d');
+    const S = 60;
+    ctx.clearRect(0, 0, mc.width, mc.height);
+    ctx.drawImage(cur.bitmap, ix - S / 2, iy - S / 2, S, S, 0, 0, mc.width, mc.height);
+    ctx.strokeStyle = '#3d8bff';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(mc.width / 2 - 14, mc.height / 2); ctx.lineTo(mc.width / 2 + 14, mc.height / 2);
+    ctx.moveTo(mc.width / 2, mc.height / 2 - 14); ctx.lineTo(mc.width / 2, mc.height / 2 + 14);
+    ctx.stroke();
+    const m = $('#magnifier');
+    m.style.left = (clientX - 60) + 'px';
+    m.style.top = (clientY - 170) + 'px';
+    m.hidden = false;
+  }
+
+  function undoPage() {
+    if (!state.session.length) return;
+    const [p] = state.session.splice(state.session.length - 1, 1);
+    if (p && p.thumbUrl) URL.revokeObjectURL(p.thumbUrl);
+    renderTray();
+    toast('Última página removida.');
+  }
+
+  function goBack() {
+    if (!$('#review').hidden) { cancelReview(); return; }
+    if (!$('#camera').hidden) { stopCamera(); showTrayOrHome(); return; }
+    if (!$('#settings').hidden || !$('#vault').hidden) { show('home'); renderLibrary(); }
+  }
+
+  let edgeStart = null;
+  function setupBackGesture() {
+    document.addEventListener('pointerdown', (e) => {
+      edgeStart = e.clientX < 24 ? { x: e.clientX, y: e.clientY, id: e.pointerId } : null;
+    });
+    document.addEventListener('pointerup', (e) => {
+      if (!edgeStart || e.pointerId !== edgeStart.id) return;
+      const dx = e.clientX - edgeStart.x, dy = Math.abs(e.clientY - edgeStart.y);
+      edgeStart = null;
+      if (dx > 90 && dy < 60) goBack();
+    });
+  }
+
+  /* ---------- Miniaturas, lixeira, termo, exportar e apagar ---------- */
+  function removeSkinOn() { return localStorage.getItem('azure-scanner.removeSkin') === 'on'; }
+
+  async function renderTrash() {
+    const list = $('#trashList');
+    list.textContent = '';
+    const docs = (await listDocs()).filter((d) => d.deletedAt).sort((a, b) => b.deletedAt - a.deletedAt);
+    if (!docs.length) {
+      const li = document.createElement('li');
+      li.className = 'empty';
+      li.textContent = I18N.t('trash.empty');
+      list.appendChild(li);
+      return;
+    }
+    docs.forEach((d) => {
+      const li = document.createElement('li');
+      const nm = document.createElement('div');
+      nm.className = 'doc-name';
+      nm.textContent = d.name || 'Documento';
+      const meta = document.createElement('div');
+      meta.className = 'doc-meta';
+      const left = Math.max(0, 30 - Math.floor((Date.now() - d.deletedAt) / 86400000));
+      meta.textContent = 'Restam ' + left + (left === 1 ? ' dia' : ' dias');
+      const acts = document.createElement('div');
+      acts.className = 'doc-actions';
+      acts.appendChild(actionButton(I18N.t('btn.restore'), 'secondary', async () => {
+        const cur = await getDoc(d.id);
+        if (cur) { delete cur.deletedAt; await saveDoc(cur); }
+        toast(I18N.t('settings.restored'));
+        renderTrash();
+      }));
+      acts.appendChild(actionButton(I18N.t('btn.purge'), 'secondary danger', async () => {
+        if (!confirm('Excluir este documento definitivamente?')) return;
+        await deleteDoc(d.id);
+        toast(I18N.t('settings.purged'));
+        renderTrash();
+      }));
+      li.append(nm, meta, acts);
+      list.appendChild(li);
+    });
+  }
+
+  async function purgeExpiredTrash() {
+    const docs = await listDocs();
+    for (const id of Core.expiredTrashIds(docs, Date.now(), 30)) await deleteDoc(id);
+  }
+
+  function termsAccepted() {
+    try {
+      const t = JSON.parse(localStorage.getItem('azure-scanner.terms') || 'null');
+      return !!(t && t.version === '1');
+    } catch (e) { return false; }
+  }
+  function openTerms() {
+    $('#termsCheck').checked = false;
+    $('#btnTermsOk').disabled = true;
+    $('#termsDialog').hidden = false;
+  }
+  function acceptTerms() {
+    localStorage.setItem('azure-scanner.terms', JSON.stringify({ version: '1', at: new Date().toISOString() }));
+    $('#termsDialog').hidden = true;
+    if (localStorage.getItem('azure-scanner.tourSeen') !== '1') setTimeout(openTour, 300);
+  }
+
+  async function exportData() {
+    const docs = (await listDocs()).filter((d) => !d.deletedAt);
+    if (!docs.length) { toast(I18N.t('settings.noData')); return; }
+    const enc = new TextEncoder();
+    const files = [], meta = [];
+    let n = 0;
+    for (const d of docs) {
+      n++;
+      const prefix = String(n).padStart(3, '0');
+      if (d.kind === 'identity') {
+        const name = prefix + ' - identidade.bin';
+        files.push({ name, data: new Uint8Array(d.encrypted) });
+        meta.push({ tipo: 'identidade (cifrado)', arquivo: name, criado: new Date(d.createdAt).toISOString() });
+        continue;
+      }
+      const safe = String(d.name || 'documento').replace(/[\\/:*?"<>|]+/g, '_');
+      const name = prefix + ' - ' + safe + '.pdf';
+      files.push({ name, data: new Uint8Array(await d.pdf.arrayBuffer()) });
+      meta.push({ tipo: 'documento', arquivo: name, nome: d.name, criado: new Date(d.createdAt).toISOString(),
+        paginas: d.pageCount, pasta: d.folder || '', etiquetas: d.tags || [] });
+    }
+    files.push({ name: 'dados.json', data: enc.encode(JSON.stringify(meta, null, 2)) });
+    const zip = Core.buildZip(files);
+    const url = URL.createObjectURL(new Blob([zip], { type: 'application/zip' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'azure-scanner-dados.zip';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    toast(I18N.t('settings.exported'));
+  }
+
+  async function wipeAll() {
+    if (!confirm(I18N.t('settings.wipeConfirm'))) return;
+    const db = await openDB();
+    await new Promise((res, rej) => {
+      const t = db.transaction(['docs', 'config'], 'readwrite');
+      t.objectStore('docs').clear();
+      t.objectStore('config').clear();
+      t.oncomplete = () => { db.close(); res(); };
+      t.onerror = () => { db.close(); rej(t.error); };
+    });
+    Object.keys(localStorage).filter((k) => k.startsWith('azure-scanner.')).forEach((k) => localStorage.removeItem(k));
+    state.session = [];
+    state.vaultKey = null;
+    state.identity = null;
+    clearThumbs();
+    toast(I18N.t('settings.wiped'));
+    show('home');
+    renderLibrary();
+  }
+
   /* ---------- Configurações e idioma ---------- */
   function fillLangSelect() {
     const sel = $('#langSelect');
@@ -1836,6 +2111,7 @@
     updateModelsTotal();
     updateProtectionLabel();
     loadQualitySettings();
+    renderTrash();
   }
 
   async function removeAllModels() {
@@ -1859,6 +2135,10 @@
     wire();
     registerSW();
     setupUpdates();
+    showSplash();
+    purgeExpiredTrash().catch(() => {});
+    if (!termsAccepted()) setTimeout(openTerms, 1300);
+    else if (localStorage.getItem('azure-scanner.tourSeen') !== '1') setTimeout(openTour, 1300);
     requestPersistence();
     show('home');
     renderLibrary().catch(() => toast('Não foi possível abrir a biblioteca.'));

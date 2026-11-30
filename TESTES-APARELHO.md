@@ -1,0 +1,41 @@
+# Testes em aparelho (checklist)
+
+Execute em pelo menos três celulares de faixas de preço diferentes, com Chrome atualizado.
+Para cada item, anote o aparelho, a versão do app (Configurações) e o resultado.
+
+## Instalação e atualização
+- [ ] Abrir o HTML único no Chrome e o PWA publicado (HTTPS).
+- [ ] A tela de abertura com o ícone aparece e some sozinha.
+- [ ] O tour da primeira abertura aparece uma vez e não volta depois.
+- [ ] O botão "Instalar o app" aparece e instala.
+- [ ] Após publicar uma versão nova, o aviso de atualização aparece.
+
+## Câmera
+- [ ] A lista mostra os tipos de câmera (principal, ângulo amplo, aproximação, macro, frontal).
+- [ ] A resolução da foto é alta (comparar com a câmera padrão).
+- [ ] Tocar na tela foca no ponto tocado; o anel aparece.
+- [ ] O zoom responde quando o aparelho suporta.
+- [ ] A guia tracejada aparece sempre na tela.
+
+## Detecção e captura
+- [ ] Folha de papel em mesa escura: contorno correto.
+- [ ] Caixa de remédio em fundo escuro: contorno correto.
+- [ ] Parede clara ou sala sem folha: nenhum contorno falso.
+- [ ] A captura automática dispara quando a folha fica parada, e não dispara em movimento.
+- [ ] Vibração ao capturar; som só se ativado em Configurações.
+
+## Qualidade
+- [ ] Filtro automático: papel branco, texto escuro, sem ruído em áreas coloridas.
+- [ ] Página torta é endireitada.
+- [ ] Nitidez leve, média e forte: comparar a legibilidade.
+- [ ] Comparar a mesma página com o CamScanner (texto pequeno e cor).
+
+## Documento e biblioteca
+- [ ] Visualizar abre o PDF dentro do app.
+- [ ] Baixar, Compartilhar e Abrir funcionam.
+- [ ] Modo lote captura várias páginas e gera um único PDF.
+
+## Offline e segurança
+- [ ] Com o celular em modo avião, o app abre e captura.
+- [ ] Documento de identidade pede senha ou biometria.
+- [ ] Ao trocar de aba, o cofre fica bloqueado.
