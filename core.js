@@ -841,7 +841,7 @@
    * 3) escolhe duas famílias (quase horizontais e quase verticais) e a combinação de 4 cantos
    * convexa, dentro da imagem, com maior pontuação (votos x área). Retorna [TL,TR,BR,BL] ou null.
    */
-  Core.detectQuad = function (rgba, w, h) {
+  Core._detectPass = function (rgba, w, h, flatten) {
     const s = Math.min(1, 320 / Math.max(w, h));
     const sw = Math.max(8, Math.round(w * s)), sh = Math.max(8, Math.round(h * s));
     const g = new Float32Array(sw * sh);
@@ -849,6 +849,27 @@
       const sx = Math.min(w - 1, Math.floor(x / s)), sy = Math.min(h - 1, Math.floor(y / s));
       const i = (sy * w + sx) * 4;
       g[y * sw + x] = 0.299 * rgba[i] + 0.587 * rgba[i + 1] + 0.114 * rgba[i + 2];
+    }
+    // normaliza a iluminação: divide pelo fundo estimado (média em janela grande).
+    // Sombras suaves desaparecem e não criam bordas falsas; bordas reais do papel continuam.
+    if (flatten) {
+      const R = Math.max(4, Math.round(Math.min(sw, sh) / 6));
+      const W1 = sw + 1, integ = new Float64Array(W1 * (sh + 1));
+      for (let y = 0; y < sh; y++) {
+        let row = 0;
+        for (let x = 0; x < sw; x++) { row += g[y * sw + x]; integ[(y + 1) * W1 + (x + 1)] = integ[y * W1 + (x + 1)] + row; }
+      }
+      const flat = new Float32Array(sw * sh);
+      for (let y = 0; y < sh; y++) {
+        const y0 = Math.max(0, y - R), y1 = Math.min(sh - 1, y + R);
+        for (let x = 0; x < sw; x++) {
+          const x0 = Math.max(0, x - R), x1 = Math.min(sw - 1, x + R);
+          const area = (x1 - x0 + 1) * (y1 - y0 + 1);
+          const sum = integ[(y1 + 1) * W1 + (x1 + 1)] - integ[y0 * W1 + (x1 + 1)] - integ[(y1 + 1) * W1 + x0] + integ[y0 * W1 + x0];
+          flat[y * sw + x] = (g[y * sw + x] / (sum / area + 1)) * 160;
+        }
+      }
+      for (let k = 0; k < g.length; k++) g[k] = flat[k];
     }
     // suavização 3x3 para reduzir ruído antes das bordas
     const gb = new Float32Array(sw * sh);
@@ -873,6 +894,27 @@
     for (let y = 1; y < sh - 1; y++) for (let x = 1; x < sw - 1; x++) {
       if (mag[y * sw + x] >= thr) { ex.push(x); ey.push(y); edgeMask[y * sw + x] = 1; }
     }
+    const sideContrast = (q, gray, W, H) => {
+      const cx = (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4, cy = (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4;
+      let total = 0, n = 0;
+      for (let side = 0; side < 4; side++) {
+        const a = q[side], b = q[(side + 1) % 4];
+        for (let k = 0; k < 20; k++) {
+          const t = (k + 0.5) / 20;
+          const x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t;
+          // normal para dentro e para fora, a 4 px
+          let nx = -(b[1] - a[1]), ny = b[0] - a[0];
+          const len = Math.hypot(nx, ny) || 1; nx /= len; ny /= len;
+          if ((cx - x) * nx + (cy - y) * ny < 0) { nx = -nx; ny = -ny; }
+          const xi = Math.round(x + nx * 4), yi = Math.round(y + ny * 4);
+          const xo = Math.round(x - nx * 4), yo = Math.round(y - ny * 4);
+          if (xi < 0 || yi < 0 || xi >= W || yi >= H || xo < 0 || yo < 0 || xo >= W || yo >= H) continue;
+          total += Math.abs(gray[yi * W + xi] - gray[yo * W + xo]);
+          n++;
+        }
+      }
+      return n ? total / n : 0;
+    };
     const support = (a, b) => {
       // fração de pontos ao longo do lado que têm borda real a até 2 px
       let hit = 0, n = 40;
@@ -941,7 +983,7 @@
       return [x, y];
     };
     const minSep = 0.2 * Math.min(sw, sh);
-    let best = null, bestScore = 0;
+    const cands = [];
     const minArea = 0.12 * sw * sh;
     for (let i = 0; i < H.length; i++) for (let j = i + 1; j < H.length; j++) {
       if (Math.abs(H[i].r - H[j].r) < minSep) continue;
@@ -949,8 +991,8 @@
         if (Math.abs(V[k].r - V[m].r) < minSep) continue;
         const pts = [inter(H[i], V[k]), inter(H[i], V[m]), inter(H[j], V[k]), inter(H[j], V[m])];
         if (pts.some((p) => !p)) continue;
-        const tol = 0.08;
-        if (pts.some((p) => p[0] < -tol * sw || p[0] > (1 + tol) * sw || p[1] < -tol * sh || p[1] > (1 + tol) * sh)) continue;
+        // cantos não podem encostar na borda da imagem (1 px na escala de análise); contorno que sai da foto é descartado
+        if (pts.some((p) => p[0] < 1 || p[0] > sw - 2 || p[1] < 1 || p[1] > sh - 2)) continue;
         // ordena em sentido horário a partir do canto superior esquerdo
         const cx = pts.reduce((a, p) => a + p[0], 0) / 4, cy = pts.reduce((a, p) => a + p[1], 0) / 4;
         const ord = pts.slice().sort((p, q) => Math.atan2(p[1] - cy, p[0] - cx) - Math.atan2(q[1] - cy, q[0] - cx));
@@ -978,13 +1020,72 @@
         for (let q = 0; q < 4; q++) sup += support(quad[q], quad[(q + 1) % 4]);
         sup /= 4;
         if (sup < 0.35) continue;
+        // ângulos internos próximos de 90 graus (folhas e caixas são retangulares)
+        let rectOk = true;
+        for (let q = 0; q < 4 && rectOk; q++) {
+          const a = quad[(q + 3) % 4], b = quad[q], c = quad[(q + 1) % 4];
+          const v1 = [a[0] - b[0], a[1] - b[1]], v2 = [c[0] - b[0], c[1] - b[1]];
+          const cos = (v1[0] * v2[0] + v1[1] * v2[1]) / (Math.hypot(...v1) * Math.hypot(...v2) + 1e-9);
+          if (Math.abs(cos) > 0.5) rectOk = false; // |cos| > 0,5 = ângulo fora de 60..120 graus
+        }
+        if (!rectOk) continue;
+        // contraste nas bordas: o lado de dentro do quadrilátero deve ser visivelmente diferente do lado de fora
+        const contrast = sideContrast(quad, g, sw, sh);
+        if (contrast < 18) continue;
         const score = (H[i].v + H[j].v + V[k].v + V[m].v) * Math.sqrt(area / (sw * sh)) * (0.5 + sup);
-        if (score > bestScore) { bestScore = score; best = quad; }
+        cands.push({ quad, score });
       }
     }
-    if (!best) return null;
+    if (!cands.length) return null;
+    // ordena pela pontuação e remove só candidatos quase idênticos (IoU por bounding box > 0,85)
+    cands.sort((a, b) => b.score - a.score);
+    const boxOf = (q) => [Math.min(...q.map((p) => p[0])), Math.min(...q.map((p) => p[1])), Math.max(...q.map((p) => p[0])), Math.max(...q.map((p) => p[1]))];
+    const iou = (A, B) => {
+      const ix = Math.max(0, Math.min(A[2], B[2]) - Math.max(A[0], B[0])), iy = Math.max(0, Math.min(A[3], B[3]) - Math.max(A[1], B[1]));
+      const inter = ix * iy, ua = (A[2] - A[0]) * (A[3] - A[1]) + (B[2] - B[0]) * (B[3] - B[1]) - inter;
+      return ua > 0 ? inter / ua : 0;
+    };
+    const kept = [];
+    for (const c of cands) {
+      const bx = boxOf(c.quad);
+      if (kept.every((k) => iou(bx, k.box) <= 0.85)) kept.push({ quad: c.quad, score: c.score, box: bx });
+      if (kept.length >= 8) break;
+    }
     const f = 1 / s;
-    return best.map((p) => [p[0] * f, p[1] * f]);
+    return kept.map((k) => {
+      const r = k.quad.map((p) => [p[0] * f, p[1] * f]);
+      r.score = k.score;
+      return r;
+    });
+  };
+
+  /**
+   * Detecção de quadrilátero: roda com e sem normalização de iluminação e
+   * fica com o contorno de maior pontuação. Sombra forte e fundo limpo são tratados.
+   */
+  /** Todos os contornos plausíveis (sem duplicatas), do melhor para o pior. Cada um é [TL,TR,BR,BL]. */
+  Core.detectQuads = function (rgba, w, h) {
+    const all = [...(Core._detectPass(rgba, w, h, false) || []), ...(Core._detectPass(rgba, w, h, true) || [])];
+    if (!all.length) return [];
+    all.sort((x, y) => y.score - x.score);
+    const boxOf = (q) => [Math.min(...q.map((p) => p[0])), Math.min(...q.map((p) => p[1])), Math.max(...q.map((p) => p[0])), Math.max(...q.map((p) => p[1]))];
+    const iou = (A, B) => {
+      const ix = Math.max(0, Math.min(A[2], B[2]) - Math.max(A[0], B[0])), iy = Math.max(0, Math.min(A[3], B[3]) - Math.max(A[1], B[1]));
+      const inter = ix * iy, ua = (A[2] - A[0]) * (A[3] - A[1]) + (B[2] - B[0]) * (B[3] - B[1]) - inter;
+      return ua > 0 ? inter / ua : 0;
+    };
+    const kept = [];
+    for (const q of all) {
+      const bx = boxOf(q);
+      if (kept.every((k) => iou(bx, k.box) <= 0.85)) kept.push({ quad: q, box: bx });
+    }
+    return kept.map((k) => k.quad);
+  };
+
+  /** Contorno principal: o de maior pontuação (escolha padrão do app). */
+  Core.detectQuad = function (rgba, w, h) {
+    const list = Core.detectQuads(rgba, w, h);
+    return list.length ? list[0] : null;
   };
 
   /** Recorte de margens escuras (mesa, fundo) nas bordas: só remove faixas escuras, até maxFrac. */
@@ -1105,6 +1206,23 @@
     const map = (p) => (dir > 0 ? [h - 1 - p[1], p[0]] : [p[1], w - 1 - p[0]]);
     const q = quad.map(map);
     return dir > 0 ? [q[3], q[0], q[1], q[2]] : [q[1], q[2], q[3], q[0]];
+  };
+
+  /** Ajuste de tom: brilho (-100..100) e contraste (-100..100), em torno do cinza médio. */
+  Core.adjustTone = function (rgba, w, h, brightness, contrast) {
+    const n = w * h;
+    const out = new Uint8ClampedArray(n * 4);
+    const b = brightness || 0, c = contrast || 0;
+    if (!b && !c) { out.set(rgba.subarray(0, n * 4)); return { data: out, w, h }; }
+    const k = (100 + c) / 100;
+    for (let i = 0; i < n * 4; i += 4) {
+      for (let ch = 0; ch < 3; ch++) {
+        const v = (rgba[i + ch] - 128) * k + 128 + b * 2.55;
+        out[i + ch] = v < 0 ? 0 : v > 255 ? 255 : v + 0.5;
+      }
+      out[i + 3] = 255;
+    }
+    return { data: out, w, h };
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = Core;

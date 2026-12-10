@@ -492,7 +492,8 @@
   }
 
   /* ---------- Detecção ao vivo (enquadramento na tela antes de capturar) ---------- */
-  const live = { raf: 0, quad: null, stable: 0, last: 0, canvas: null };
+  const live = { raf: 0, quad: null, stable: 0, last: 0, canvas: null, lastEnh: 0, enhCanvas: null };
+  function livePreviewOn() { return localStorage.getItem('azure-scanner.livePreview') !== 'off'; }
 
   function videoLayout(v, cw, ch) {
     const s = Math.min(cw / v.videoWidth, ch / v.videoHeight);
@@ -512,6 +513,11 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, cw, ch);
     const L = videoLayout(v, cw, ch);
+    if (livePreviewOn() && live.enhCanvas) {
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, cw, ch);
+      ctx.drawImage(live.enhCanvas, L.ox, L.oy, v.videoWidth * L.s, v.videoHeight * L.s);
+    }
     if (!live.quad) {
       // guia tracejada: referência de enquadramento enquanto não há detecção
       const g = Core.guideRect(v.videoWidth, v.videoHeight);
@@ -546,6 +552,14 @@
     const ctx = live.canvas.getContext('2d');
     ctx.drawImage(v, 0, 0, ww, hh);
     const px = ctx.getImageData(0, 0, ww, hh).data;
+    if (livePreviewOn() && ts - live.lastEnh > 220) {
+      live.lastEnh = ts;
+      const enh = Core.applyFilter(px, ww, hh, 'auto', { sharpen: 0 });
+      if (!live.enhCanvas) live.enhCanvas = document.createElement('canvas');
+      live.enhCanvas.width = ww;
+      live.enhCanvas.height = hh;
+      live.enhCanvas.getContext('2d').putImageData(new ImageData(enh.data, ww, hh), 0, 0);
+    }
     const corners = Core.detectQuad(px, ww, hh) || Core.detectCorners(Core.toGray(px, ww, hh), ww, hh);
     if (corners) {
       const f = v.videoWidth / ww;
@@ -629,7 +643,7 @@
     const preset = live.stable >= 3 && live.quad ? Core.scaleQuad(live.quad, W / v.videoWidth, H / v.videoHeight) : null;
     stopCamera();
     const data = ctx.getImageData(0, 0, W, H).data;
-    openReview({ data, w: W, h: H }, false, preset);
+    openReview({ data, w: W, h: H, canvas: c }, false, preset);
   }
 
   /* ---------- Importação ---------- */
@@ -660,8 +674,8 @@
 
   /* ---------- Detecção e revisão ---------- */
   function detect(img) {
-    const q = Core.detectQuad(img.data, img.w, img.h);
-    if (q) return { quad: q, auto: true };
+    const list = Core.detectQuads(img.data, img.w, img.h);
+    if (list.length) return { quad: list[0], auto: true, candidates: list };
     const maxSide = 400;
     const k = Math.min(1, maxSide / Math.max(img.w, img.h));
     const sw = Math.max(2, Math.round(img.w * k));
@@ -681,11 +695,12 @@
   }
 
   /** Pipeline de uma página: borracha (opcional) e depois filtro. Retorna imagem RGBA. */
-  function processPixels(img, filter, shadows, restore) {
+  function processPixels(img, filter, shadows, restore, tone) {
     let cur = img;
     if (restore) cur = Core.restorePhoto(cur.data, cur.w, cur.h);
     if (shadows) cur = Core.removeShadows(cur.data, cur.w, cur.h);
-    return Core.applyFilter(cur.data, cur.w, cur.h, filter, { sharpen: sharpenAmount() });
+    const f = Core.applyFilter(cur.data, cur.w, cur.h, filter, { sharpen: sharpenAmount() });
+    return tone && (tone.b || tone.c) ? Core.adjustTone(f.data, f.w, f.h, tone.b, tone.c) : f;
   }
 
   function setFilterUI(filter, shadows) {
@@ -696,19 +711,23 @@
   }
 
   function openReview(img, fromImport, presetQuad) {
-    const d = presetQuad ? { quad: presetQuad, auto: true } : detect(img);
+    const d = presetQuad ? { quad: presetQuad, auto: true, candidates: [presetQuad] } : detect(img);
     state.current = {
       img,
-      bitmap: canvasFromRGBA(img),
+      bitmap: img.canvas || canvasFromRGBA(img),
       quad: d.quad,
+      candidates: d.candidates || [d.quad],
       auto: d.auto,
       fromImport: !!fromImport,
       drag: -1,
       filter: state.defaults.filter,
       shadows: state.defaults.shadows,
       restore: !!state.defaults.restore,
-      book: !!state.defaults.book
+      book: !!state.defaults.book,
+      tone: { b: 0, c: 0 }
     };
+    $('#brightRange').value = 0;
+    $('#contrastRange').value = 0;
     setFilterUI(state.current.filter, state.current.shadows);
     $('#restoreToggle').checked = state.current.restore;
     $('#bookToggle').checked = state.current.book;
@@ -717,11 +736,36 @@
     show('review');
     setReviewStatus(d.auto);
     drawReview();
+    renderCandidates();
   }
 
   // Só avisa quando a folha NÃO foi detectada; quando foi, nenhuma mensagem é exibida.
   function setReviewStatus(auto) {
     $('#reviewStatus').textContent = auto ? '' : I18N.t('review.notDetected');
+  }
+
+  /** Mostra os outros contornos encontrados; o principal (maior pontuação) vem marcado. */
+  function renderCandidates() {
+    const cur = state.current;
+    const bar = $('#candBar');
+    bar.textContent = '';
+    const list = cur && cur.candidates ? cur.candidates : [];
+    if (list.length < 2) { bar.hidden = true; return; }
+    bar.hidden = false;
+    list.forEach((q, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip';
+      b.textContent = I18N.t('review.candidate', { n: i + 1 });
+      b.setAttribute('aria-pressed', String(JSON.stringify(q) === JSON.stringify(cur.quad)));
+      b.addEventListener('click', () => {
+        cur.quad = q.map((p) => p.slice());
+        $('#previewWrap').hidden = true;
+        renderCandidates();
+        drawReview();
+      });
+      bar.appendChild(b);
+    });
   }
 
   function drawReview() {
@@ -804,7 +848,7 @@
     try {
       await new Promise((r) => setTimeout(r, 30));
       const small = Core.warp(cur.img.data, cur.img.w, cur.img.h, cur.quad, 900);
-      const out = processPixels(small, cur.filter, cur.shadows, cur.restore);
+      const out = processPixels(small, cur.filter, cur.shadows, cur.restore, cur.tone);
       const c = $('#previewCanvas');
       c.width = out.w;
       c.height = out.h;
@@ -830,7 +874,7 @@
     btn.disabled = true;
     try {
       await new Promise((r) => setTimeout(r, 30));
-      const warpedRaw = Core.warp(cur.img.data, cur.img.w, cur.img.h, cur.quad, 2480);
+      const warpedRaw = Core.warp(cur.img.data, cur.img.w, cur.img.h, cur.quad, 3500);
       let warped = autoRotateOn() ? Core.deskew(warpedRaw.data, warpedRaw.w, warpedRaw.h) : warpedRaw;
       warped = Core.trimMargins(warped.data, warped.w, warped.h);
       if (removeSkinOn()) warped = Core.removeSkin(warped.data, warped.w, warped.h);
@@ -851,6 +895,7 @@
           filter: cur.filter,
           shadows: cur.shadows,
           restore: !!cur.restore,
+          tone: cur.tone,
           rendered: null
         });
       }
@@ -982,7 +1027,7 @@
     c.getContext('2d').drawImage(bmp, 0, 0);
     if (bmp.close) bmp.close();
     const pixels = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
-    const out = processPixels({ data: pixels, w: c.width, h: c.height }, page.filter, page.shadows, page.restore);
+    const out = processPixels({ data: pixels, w: c.width, h: c.height }, page.filter, page.shadows, page.restore, page.tone);
     let canvas = canvasFromRGBA(out);
     const big = Math.max(out.w, out.h);
     if (big > prof.maxSide) {
@@ -1763,10 +1808,12 @@
       if (!state.current) return;
       const d = detect(state.current.img);
       state.current.quad = d.quad;
+      state.current.candidates = d.candidates || [d.quad];
       state.current.auto = d.auto;
       $('#previewWrap').hidden = true;
       setReviewStatus(d.auto);
       drawReview();
+      renderCandidates();
     });
     $('#btnCancelReview').addEventListener('click', cancelReview);
 
@@ -1803,6 +1850,9 @@
     $('#btnRotateL').addEventListener('click', () => rotateCurrent(-1));
     $('#btnRotateR').addEventListener('click', () => rotateCurrent(1));
     $('#skinToggle').addEventListener('change', (e) => localStorage.setItem('azure-scanner.removeSkin', e.target.checked ? 'on' : 'off'));
+    $('#livePreviewToggle').addEventListener('change', (e) => localStorage.setItem('azure-scanner.livePreview', e.target.checked ? 'on' : 'off'));
+    $('#brightRange').addEventListener('input', (e) => { if (state.current) { state.current.tone.b = +e.target.value; $('#previewWrap').hidden = true; } });
+    $('#contrastRange').addEventListener('input', (e) => { if (state.current) { state.current.tone.c = +e.target.value; $('#previewWrap').hidden = true; } });
     $('#btnExport').addEventListener('click', exportData);
     $('#btnWipe').addEventListener('click', wipeAll);
     $('#termsCheck').addEventListener('change', (e) => { $('#btnTermsOk').disabled = !e.target.checked; });
@@ -1844,6 +1894,7 @@
     $('#autoRotateToggle').checked = autoRotateOn();
     $('#sharpenSelect').value = localStorage.getItem('azure-scanner.sharpen') || 'media';
     $('#shutterToggle').checked = localStorage.getItem('azure-scanner.shutterSound') === 'on';
+    $('#livePreviewToggle').checked = livePreviewOn();
     $('#skinToggle').checked = removeSkinOn();
   }
 

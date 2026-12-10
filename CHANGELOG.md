@@ -1,5 +1,26 @@
 # Histórico de versões
 
+## 1.8.5
+- Captura com menos cópias de imagem (mais leve no momento da foto); recorte final até 3500 px.
+- Preview da câmera ocupa o espaço disponível, sem o painel cobrindo a imagem.
+- Revisão mostra os outros contornos encontrados para troca por toque.
+
+## 1.8.4
+- Detector separa objetos: guarda todos os contornos plausíveis; o principal continua sendo o de maior pontuação, com ajuste manual dos cantos.
+
+## 1.8.3
+- Detecção descarta contornos que encostam na borda da foto.
+
+## 1.8.2
+- Detecção testa a imagem com e sem correção de iluminação e escolhe o melhor contorno (sombras fortes passam a ser tratadas).
+
+## 1.8.1
+- Detecção rejeita regiões sem borda real (parede, mesa com pouco contraste) e formas que não são retangulares.
+
+## 1.8.0
+- Pré-visualização tratada em tempo real na câmera, como o CamScanner (ativável em Configurações).
+- Ajustes de brilho e contraste na revisão de cada página.
+
 ## 1.7.1
 - Área da câmera ocupa a maior parte da tela; controles compactados.
 - Botões para girar a foto 90 graus após a captura; os cantos da folha acompanham a imagem.

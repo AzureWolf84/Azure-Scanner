@@ -74,6 +74,7 @@
       </label>
       <label class="radio toggle"><input id="shutterToggle" type="checkbox"> <span data-i18n="settings.shutter">Som do obturador na captura</span></label>
       <label class="radio toggle"><input id="skinToggle" type="checkbox"> <span data-i18n="settings.removeSkin">Remover dedos e mãos da imagem</span></label>
+      <label class="radio toggle"><input id="livePreviewToggle" type="checkbox"> <span data-i18n="settings.livePreview">Pré-visualização tratada na câmera</span></label>
       <h2 data-i18n="settings.trash">Lixeira</h2>
       <p class="hint" data-i18n="settings.trashHint">Documentos excluídos ficam aqui por 30 dias.</p>
       <ul id="trashList" class="library"></ul>
@@ -148,6 +149,7 @@
       <div class="canvas-wrap">
         <canvas id="reviewCanvas"></canvas>
       </div>
+      <div id="candBar" class="chips" role="group" aria-label="Outros contornos encontrados" hidden></div>
       <p class="hint" data-i18n="review.drag">Arraste os quatro pontos para ajustar as bordas.</p>
 
       <h2 data-i18n="review.filter">Filtro</h2>
@@ -161,6 +163,12 @@
       <label class="radio toggle"><input id="shadowToggle" type="checkbox"> <span data-i18n="review.shadow">Borracha inteligente (remover sombras e manchas)</span></label>
       <label class="radio toggle"><input id="restoreToggle" type="checkbox"> <span data-i18n="review.restore">Restaurar foto (poeira, cor e nitidez)</span></label>
       <label class="radio toggle"><input id="bookToggle" type="checkbox"> <span data-i18n="review.book">Livro aberto (dividir página dupla em duas páginas)</span></label>
+      <label class="field"><span data-i18n="review.brightness">Brilho</span>
+        <input id="brightRange" type="range" min="-50" max="50" value="0" aria-label="Brilho">
+      </label>
+      <label class="field"><span data-i18n="review.contrast">Contraste</span>
+        <input id="contrastRange" type="range" min="-50" max="50" value="0" aria-label="Contraste">
+      </label>
 
       <div class="actions review-bar">
         <button id="btnPreview" class="secondary" type="button" data-i18n="btn.preview">Pré-visualizar</button>

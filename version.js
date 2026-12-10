@@ -4,9 +4,30 @@
 (function (root) {
   'use strict';
   const APP = {
-    version: '1.7.1',
+    version: '1.8.5',
     build: '2026-11-28',
     changelog: [
+      { version: '1.8.5', items: [
+        'Captura com menos cópias de imagem (mais leve no momento da foto); recorte final até 3500 px.',
+        'Preview da câmera ocupa o espaço disponível, sem o painel cobrindo a imagem.',
+        'Revisão mostra os outros contornos encontrados para troca por toque.'
+      ] },
+      { version: '1.8.4', items: [
+        'Detector separa objetos: guarda todos os contornos plausíveis; o principal continua sendo o de maior pontuação, com ajuste manual dos cantos.'
+      ] },
+      { version: '1.8.3', items: [
+        'Detecção descarta contornos que encostam na borda da foto.'
+      ] },
+      { version: '1.8.2', items: [
+        'Detecção testa a imagem com e sem correção de iluminação e escolhe o melhor contorno (sombras fortes passam a ser tratadas).'
+      ] },
+      { version: '1.8.1', items: [
+        'Detecção rejeita regiões sem borda real (parede, mesa com pouco contraste) e formas que não são retangulares.'
+      ] },
+      { version: '1.8.0', items: [
+        'Pré-visualização tratada em tempo real na câmera, como o CamScanner (ativável em Configurações).',
+        'Ajustes de brilho e contraste na revisão de cada página.'
+      ] },
       { version: '1.7.1', items: [
         'Área da câmera ocupa a maior parte da tela; controles compactados.',
         'Botões para girar a foto 90 graus após a captura; os cantos da folha acompanham a imagem.'

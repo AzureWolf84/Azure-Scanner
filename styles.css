@@ -282,3 +282,8 @@ button.secondary, label.secondary { background: var(--surface-2); color: var(--t
 .cam-panel .shutter-row { margin-top: 6px; }
 .cam-panel #btnCapture { width: 72px; height: 72px; min-height: 72px; }
 .cam-panel #btnCapture::after { width: 54px; height: 54px; }
+
+/* Câmera: o preview ocupa o espaço disponível; o painel de controles não cobre a imagem */
+#camera { min-height: calc(100dvh - 80px); }
+#camera .camera-wrap { flex: 1 1 0; min-height: 0; }
+#camera .cam-panel { position: relative; bottom: auto; flex: none; }

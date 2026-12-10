@@ -202,7 +202,11 @@
       'terms.check': 'Li e aceito o termo de uso e privacidade.',
       'terms.accept': 'Aceitar e continuar',
       'btn.rotateLeft': 'Girar à esquerda',
-      'btn.rotateRight': 'Girar à direita'
+      'btn.rotateRight': 'Girar à direita',
+      'review.brightness': 'Brilho',
+      'review.contrast': 'Contraste',
+      'settings.livePreview': 'Pré-visualização tratada na câmera',
+      'review.candidate': 'Contorno {n}'
     },
     'en': {
       'app.brand': 'Azure Scanner',
@@ -399,7 +403,11 @@
       'terms.check': 'I have read and accept the terms of use and privacy.',
       'terms.accept': 'Accept and continue',
       'btn.rotateLeft': 'Rotate left',
-      'btn.rotateRight': 'Rotate right'
+      'btn.rotateRight': 'Rotate right',
+      'review.brightness': 'Brightness',
+      'review.contrast': 'Contrast',
+      'settings.livePreview': 'Enhanced live preview on the camera',
+      'review.candidate': 'Outline {n}'
     }
   };
 
