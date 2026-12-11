@@ -206,6 +206,16 @@
    * pages: [{ jpeg: Uint8Array, w, h, words? }]. Escala: 1px = 0,75pt (96 dpi).
    * Retorna Uint8Array com tabela xref correta.
    */
+  /** Marca d'água diagonal, em cinza claro, no centro da página (ASCII; acentos viram '?'). */
+  Core.watermarkOps = function (text, wPt, hPt) {
+    const t = String(text).replace(/[^\x20-\x7e]/g, '?').replace(/[\\()]/g, '\\$&');
+    const fs = Math.max(20, Math.round(Math.min(wPt, hPt) / 9));
+    const c = Math.SQRT1_2, s = Math.SQRT1_2;
+    const x = wPt / 2 - 0.25 * fs * t.length * c, y = hPt / 2 - 0.25 * fs * t.length * s;
+    return 'q BT /F1 ' + fs + ' Tf 0.75 g ' + c.toFixed(4) + ' ' + s.toFixed(4) + ' ' + (-s).toFixed(4) + ' ' + c.toFixed(4) +
+      ' ' + x.toFixed(2) + ' ' + y.toFixed(2) + ' Tm (' + t + ') Tj ET Q';
+  };
+
   Core.buildPdf = function (pages) {
     if (!pages || !pages.length) throw new Error('Nenhuma página');
     const chunks = [];
@@ -215,7 +225,7 @@
     const pushStr = (s) => push(strBytes(s));
 
     const n = pages.length;
-    const hasText = pages.some((p) => p.words && p.words.length);
+    const hasText = pages.some((p) => (p.words && p.words.length) || p.watermark);
     const fontNum = 2 + n * 3 + 1;
     const totalObjs = 2 + n * 3 + (hasText ? 1 : 0);
     pushStr('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
@@ -233,7 +243,8 @@
       const pageNum = 3 + i * 3, contentNum = pageNum + 1, imgNum = pageNum + 2;
       const wPt = +(p.w * 0.75).toFixed(2), hPt = +(p.h * 0.75).toFixed(2);
       const withText = !!(p.words && p.words.length);
-      const fontRes = withText ? ' /Font << /F1 ' + fontNum + ' 0 R >>' : '';
+      const useFont = withText || !!p.watermark;
+      const fontRes = useFont ? ' /Font << /F1 ' + fontNum + ' 0 R >>' : '';
 
       startObj(pageNum);
       pushStr('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + wPt + ' ' + hPt + '] ' +
@@ -241,6 +252,7 @@
 
       let content = 'q ' + wPt + ' 0 0 ' + hPt + ' 0 0 cm /Im' + i + ' Do Q';
       if (withText) content += '\n' + textOps(p.words, hPt);
+      if (p.watermark) content += '\n' + Core.watermarkOps(p.watermark, wPt, hPt);
       startObj(contentNum);
       pushStr('<< /Length ' + content.length + ' >>\nstream\n' + content + '\nendstream\nendobj\n');
 
@@ -1223,6 +1235,55 @@
       out[i + 3] = 255;
     }
     return { data: out, w, h };
+  };
+
+  /**
+   * Pipeline de uma página (mesma ordem do app): restauração, sombras, filtro e ajuste de tom.
+   * Usado pelo worker, para não travar a tela. opts: {filter, shadows, restore, tone, sharpen}.
+   */
+  Core.processPage = function (rgba, w, h, opts) {
+    let cur = { data: rgba, w, h };
+    if (opts.restore) cur = Core.restorePhoto(cur.data, cur.w, cur.h);
+    if (opts.shadows) cur = Core.removeShadows(cur.data, cur.w, cur.h);
+    const f = Core.applyFilter(cur.data, cur.w, cur.h, opts.filter, { sharpen: opts.sharpen });
+    const t = opts.tone;
+    return t && (t.b || t.c) ? Core.adjustTone(f.data, f.w, f.h, t.b, t.c) : f;
+  };
+
+  /**
+   * Análise de um quadro da câmera ao vivo (pequeno, ~320 px): contorno principal e,
+   * se pedido, a versão tratada para a prévia. Roda no worker.
+   */
+  Core.liveAnalyze = function (px, ww, hh, wantEnh) {
+    const cands = Core._detectPass(px, ww, hh, false);
+    const corners = cands && cands.length ? cands[0].map((p) => [p[0], p[1]]) : null;
+    const enh = wantEnh ? Core.applyFilter(px, ww, hh, 'auto', { sharpen: 0 }).data : null;
+    return { corners, enh };
+  };
+
+  /** Destino de um arrasto: índice cujo centro vertical está mais perto do ponto atual. */
+  Core.dragTarget = function (centersY, y) {
+    let best = 0, dist = Infinity;
+    centersY.forEach((c, k) => {
+      const d = Math.abs(c - y);
+      if (d < dist) { dist = d; best = k; }
+    });
+    return best;
+  };
+
+  /** Move um item de uma posição para outra, devolvendo um novo array. */
+  Core.moveItem = function (arr, from, to) {
+    const out = arr.slice();
+    if (from < 0 || from >= out.length || to < 0 || to >= out.length || from === to) return out;
+    const [item] = out.splice(from, 1);
+    out.splice(to, 0, item);
+    return out;
+  };
+
+  /** Mantém na seleção só os ids que ainda aparecem na lista (ex.: após filtrar ou apagar). */
+  Core.pruneSelection = function (selectedIds, visibleIds) {
+    const visible = new Set(visibleIds);
+    return selectedIds.filter((id) => visible.has(id));
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = Core;

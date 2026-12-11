@@ -310,3 +310,15 @@ button.secondary, label.secondary { background: var(--surface-2); color: var(--t
 #camera .cam-shutter { width: 78px; height: 78px; min-height: 78px; border-radius: 50%; padding: 0; background: #fff; border: 5px solid #fff4; box-shadow: 0 0 0 2px #fff; }
 #camera .cam-shutter::after { content: ''; display: block; width: 62px; height: 62px; border-radius: 50%; background: #3d8bff; margin: auto; }
 #camera .cam-spacer { min-width: 96px; }
+
+/* Etapa 4: alça de arrasto para reordenar páginas */
+.drag-handle { touch-action: none; cursor: grab; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; font-size: 22px; color: var(--text-secondary); user-select: none; }
+#pageList li.dragging { opacity: .9; position: relative; z-index: 2; box-shadow: 0 6px 18px #0006; }
+
+/* Etapa 4, subetapa 2: seleção múltipla na biblioteca */
+.bulk-toolbar { display: flex; justify-content: flex-end; margin: 4px 0 8px; }
+.bulk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; margin-bottom: 10px; border-radius: 12px; background: var(--surface-2, #1e2530); }
+.bulk-bar[hidden] { display: none; }
+.bulk-bar #bulkCount { flex: 1; min-width: 120px; font-weight: 500; }
+.select-box { width: 22px; height: 22px; margin: 0 8px 0 0; vertical-align: middle; }
+#library li.selected { outline: 2px solid #3d8bff; outline-offset: -2px; }

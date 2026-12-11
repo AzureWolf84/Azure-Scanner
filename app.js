@@ -13,7 +13,9 @@
     stream: null,
     importQueue: [],
     defaults: { filter: 'auto', shadows: false }, // última escolha, reaproveitada no lote
-    lastDocs: []
+    lastDocs: [],
+    selectMode: false,
+    selected: new Set()
   };
 
   /* ---------- Utilidades ---------- */
@@ -156,6 +158,10 @@
         docTags(d).some((t) => t.toLowerCase().includes(term));
     });
 
+    // seleção só guarda documentos que continuam visíveis
+    state.selected = new Set(Core.pruneSelection([...state.selected], visible.map((d) => d.id)));
+    updateBulkBar(visible.length);
+
     const ul = $('#library');
     ul.textContent = '';
     if (!visible.length) {
@@ -172,6 +178,20 @@
 
   function documentItem(d) {
     const li = document.createElement('li');
+    if (state.selectMode) {
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.className = 'select-box';
+      box.checked = state.selected.has(d.id);
+      box.setAttribute('aria-label', I18N.t('bulk.select', { name: d.name }));
+      box.addEventListener('change', () => {
+        if (box.checked) state.selected.add(d.id); else state.selected.delete(d.id);
+        li.classList.toggle('selected', box.checked);
+        updateBulkBar(state.lastDocs.length);
+      });
+      li.classList.toggle('selected', box.checked);
+      li.appendChild(box);
+    }
 
     if (d.thumb) {
       const img = document.createElement('img');
@@ -235,6 +255,55 @@
     actions.appendChild(actionButton(I18N.t('btn.delete'), 'secondary danger', () => removeDocument(d)));
     li.appendChild(actions);
     return li;
+  }
+
+  /* ---------- Seleção múltipla (Etapa 4, subetapa 2) ---------- */
+  function updateBulkBar() {
+    const n = state.selected.size;
+    $('#btnSelectMode').textContent = I18N.t(state.selectMode ? 'btn.done' : 'btn.select');
+    $('#btnSelectMode').setAttribute('aria-pressed', String(state.selectMode));
+    $('#bulkBar').hidden = !state.selectMode;
+    $('#bulkCount').textContent = I18N.t('bulk.count', { n });
+    $('#btnBulkOrganize').disabled = n === 0;
+    $('#btnBulkTrash').disabled = n === 0;
+  }
+
+  function setSelectMode(on) {
+    state.selectMode = on;
+    if (!on) state.selected.clear();
+    renderLibrary();
+  }
+
+  async function bulkOrganize() {
+    const ids = [...state.selected];
+    if (!ids.length) return;
+    const pasta = prompt('Pasta para os ' + ids.length + ' documentos (deixe em branco para remover):', '');
+    if (pasta === null) return;
+    const etiquetas = prompt('Etiquetas separadas por vírgula (deixe em branco para remover):', '');
+    if (etiquetas === null) return;
+    for (const id of ids) {
+      const d = await getDoc(id);
+      if (!d) continue;
+      d.folder = cleanText(pasta, 40);
+      d.tags = parseTags(etiquetas);
+      await saveDoc(d);
+    }
+    toast('Organização aplicada a ' + ids.length + (ids.length === 1 ? ' documento.' : ' documentos.'));
+    state.selected.clear();
+    renderLibrary();
+  }
+
+  async function bulkTrash() {
+    const ids = [...state.selected];
+    if (!ids.length) return;
+    if (!confirm('Mover ' + ids.length + (ids.length === 1 ? ' documento' : ' documentos') + ' para a lixeira? Eles ficam disponíveis por 30 dias.')) return;
+    for (const id of ids) {
+      const d = await getDoc(id);
+      if (d) { d.deletedAt = Date.now(); await saveDoc(d); }
+    }
+    toast('Movido para a lixeira.');
+    state.selected.clear();
+    renderLibrary();
   }
 
   function actionButton(label, cls, onClick) {
@@ -482,7 +551,12 @@
   }
 
   /* ---------- Detecção ao vivo (enquadramento na tela antes de capturar) ---------- */
-  const live = { raf: 0, quad: null, stable: 0, last: 0, canvas: null, lastEnh: 0, enhCanvas: null };
+  const live = { raf: 0, quad: null, stable: 0, last: 0, canvas: null, lastEnh: 0, enhCanvas: null, busy: false };
+  /** Texto da marca d'água configurado em Configurações (vazio = sem marca). */
+  function getWatermark() {
+    return cleanText(localStorage.getItem('azure-scanner.watermark') || '', 40);
+  }
+
   function livePreviewOn() { return localStorage.getItem('azure-scanner.livePreview') !== 'off'; }
 
   function videoLayout(v, cw, ch) {
@@ -542,33 +616,38 @@
     const ctx = live.canvas.getContext('2d');
     ctx.drawImage(v, 0, 0, ww, hh);
     const px = ctx.getImageData(0, 0, ww, hh).data;
-    if (livePreviewOn() && state.defaults.filter === 'auto' && ts - live.lastEnh > 220) {
-      live.lastEnh = ts;
-      const enh = Core.applyFilter(px, ww, hh, 'auto', { sharpen: 0 });
-      if (!live.enhCanvas) live.enhCanvas = document.createElement('canvas');
-      live.enhCanvas.width = ww;
-      live.enhCanvas.height = hh;
-      live.enhCanvas.getContext('2d').putImageData(new ImageData(enh.data, ww, hh), 0, 0);
-    }
-    // ao vivo: uma passagem só (mais leve); a análise completa é feita na captura
-    const cands = Core._detectPass(px, ww, hh, false);
-    const corners = cands && cands.length ? cands[0] : null;
-    if (corners) {
-      const f = v.videoWidth / ww;
-      const q = corners.map((p) => [p[0] * f, p[1] * f]);
-      // suavização entre quadros para evitar tremor no contorno
-      live.quad = live.quad ? live.quad.map((p, i) => [(p[0] + q[i][0]) / 2, (p[1] + q[i][1]) / 2]) : q;
-      live.stable = Math.min(live.stable + 1, 10);
-    } else {
-      live.quad = null;
-      live.stable = 0;
-    }
-    $('#camHint').textContent = I18N.t(live.stable >= 3 ? 'camera.detected' : 'camera.searching');
-    drawLive();
-    if (autoCaptureOn() && live.stable >= 8 && !live.firing && state.stream) {
-      live.firing = true;
-      captureFrame();
-    }
+    // um quadro por vez: enquanto o worker analisa, os quadros seguintes são descartados
+    if (live.busy) return;
+    live.busy = true;
+    const wantEnh = livePreviewOn() && state.defaults.filter === 'auto' && ts - live.lastEnh > 220;
+    if (wantEnh) live.lastEnh = ts;
+    Heavy.run('liveAnalyze', [px, ww, hh, wantEnh]).then((res) => {
+      live.busy = false;
+      if (!state.stream) return; // câmera fechada enquanto analisava
+      if (res.enh) {
+        if (!live.enhCanvas) live.enhCanvas = document.createElement('canvas');
+        live.enhCanvas.width = ww;
+        live.enhCanvas.height = hh;
+        live.enhCanvas.getContext('2d').putImageData(new ImageData(res.enh, ww, hh), 0, 0);
+      }
+      if (res.corners) {
+        const f = v.videoWidth / ww;
+        const q = res.corners.map((p) => [p[0] * f, p[1] * f]);
+        // suavização entre quadros para evitar tremor no contorno
+        live.quad = live.quad ? live.quad.map((p, i) => [(p[0] + q[i][0]) / 2, (p[1] + q[i][1]) / 2]) : q;
+        live.stable = Math.min(live.stable + 1, 10);
+      } else {
+        live.quad = null;
+        live.stable = 0;
+      }
+      $('#camHint').textContent = I18N.t(live.stable >= 3 ? 'camera.detected' : 'camera.searching');
+      drawLive();
+      if (autoCaptureOn() && live.stable >= 8 && !live.firing && state.stream) {
+        live.firing = true;
+        captureFrame();
+      }
+    }).catch(() => { live.busy = false; });
+    return;
   }
 
   function startLive() {
@@ -702,14 +781,60 @@
     $('#shadowToggle').checked = !!shadows;
   }
 
+  /**
+   * Cliente do worker (Etapa 2): roda funções do Core fora da tela principal.
+   * Se o worker não puder ser criado ou falhar, executa no próprio app (mesmo resultado, sem alívio de desempenho).
+   */
+  const Heavy = (() => {
+    let worker = null, seq = 0, unavailable = false;
+    const pending = new Map();
+    function makeWorker() {
+      let url = 'worker.js';
+      if (window.AZURE_BUNDLE) {
+        const src = document.getElementById('azure-worker-src').textContent;
+        url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+      }
+      const w = new Worker(url);
+      w.onmessage = (e) => {
+        const p = pending.get(e.data.id);
+        if (!p) return;
+        pending.delete(e.data.id);
+        if (e.data.ok) p.resolve(e.data.out);
+        else p.reject(new Error(e.data.error));
+      };
+      w.onerror = () => {
+        // o worker caiu: refaz no próprio app as tarefas que estavam em andamento
+        unavailable = true;
+        worker = null;
+        for (const [id, p] of pending) {
+          pending.delete(id);
+          try { p.resolve(Core[p.fn](...p.args)); } catch (err) { p.reject(err); }
+        }
+      };
+      return w;
+    }
+    function run(fn, args) {
+      if (!worker && !unavailable) {
+        try { worker = makeWorker(); } catch (e) { unavailable = true; }
+      }
+      if (!worker) return Promise.resolve().then(() => Core[fn](...args));
+      return new Promise((resolve, reject) => {
+        const id = ++seq;
+        pending.set(id, { resolve, reject, fn, args });
+        worker.postMessage({ id, fn, args });
+      });
+    }
+    return { run };
+  })();
+
+  /** Abre a revisão já; a folha é procurada em segundo plano e o contorno chega depois. */
   function openReview(img, fromImport, presetQuad) {
-    const d = presetQuad ? { quad: presetQuad, auto: true, candidates: [presetQuad] } : detect(img);
     state.current = {
       img,
       bitmap: img.canvas || canvasFromRGBA(img),
-      quad: d.quad,
-      candidates: d.candidates || [d.quad],
-      auto: d.auto,
+      quad: presetQuad ? presetQuad.map((p) => p.slice()) : Core.defaultCorners(img.w, img.h),
+      candidates: presetQuad ? [presetQuad] : [],
+      auto: !!presetQuad,
       fromImport: !!fromImport,
       drag: -1,
       filter: state.defaults.filter,
@@ -718,20 +843,38 @@
       book: !!state.defaults.book,
       tone: { b: 0, c: 0 }
     };
+    const cur = state.current;
     $('#brightRange').value = 0;
     $('#contrastRange').value = 0;
-    setFilterUI(state.current.filter, state.current.shadows);
-    $('#restoreToggle').checked = state.current.restore;
-    $('#bookToggle').checked = state.current.book;
+    setFilterUI(cur.filter, cur.shadows);
+    $('#restoreToggle').checked = cur.restore;
+    $('#bookToggle').checked = cur.book;
     $('#previewWrap').hidden = true;
     $('#formulaWrap').hidden = true;
     show('review');
-    setReviewStatus(d.auto);
+    setReviewStatus(cur.auto);
     drawReview();
     renderCandidates();
+    if (!presetQuad) findQuad(cur);
   }
 
-  // Só avisa quando a folha NÃO foi detectada; quando foi, nenhuma mensagem é exibida.
+  /** Procura a folha no worker; ignora o resultado se a revisão mudou (outra foto ou rotação) no meio do caminho. */
+  async function findQuad(cur) {
+    const imgRef = cur.img;
+    try {
+      const list = await Heavy.run('detectQuads', [imgRef.data, imgRef.w, imgRef.h]);
+      if (state.current !== cur || cur.img !== imgRef) return;
+      cur.candidates = list;
+      cur.auto = list.length > 0;
+      if (list.length) cur.quad = list[0].map((p) => p.slice());
+      setReviewStatus(cur.auto);
+      drawReview();
+      renderCandidates();
+    } catch (e) {
+      if (state.current === cur) setReviewStatus(false);
+    }
+  }
+
   function setReviewStatus(auto) {
     $('#reviewStatus').textContent = auto ? '' : I18N.t('review.notDetected');
   }
@@ -866,10 +1009,10 @@
     btn.disabled = true;
     try {
       await new Promise((r) => setTimeout(r, 30));
-      const warpedRaw = Core.warp(cur.img.data, cur.img.w, cur.img.h, cur.quad, 3500);
-      let warped = autoRotateOn() ? Core.deskew(warpedRaw.data, warpedRaw.w, warpedRaw.h) : warpedRaw;
-      warped = Core.trimMargins(warped.data, warped.w, warped.h);
-      if (removeSkinOn()) warped = Core.removeSkin(warped.data, warped.w, warped.h);
+      const warpedRaw = await Heavy.run('warp', [cur.img.data, cur.img.w, cur.img.h, cur.quad, 3500]);
+      let warped = autoRotateOn() ? await Heavy.run('deskew', [warpedRaw.data, warpedRaw.w, warpedRaw.h]) : warpedRaw;
+      warped = await Heavy.run('trimMargins', [warped.data, warped.w, warped.h]);
+      if (removeSkinOn()) warped = await Heavy.run('removeSkin', [warped.data, warped.w, warped.h]);
       const parts = cur.book ? splitSpreadParts(warped) : [warped];
       for (const part of parts) {
         const jpeg = await encodeJpeg(canvasFromRGBA(part), 0.92);
@@ -944,6 +1087,14 @@
       sh.setAttribute('aria-pressed', String(!!p.shadows));
       sh.addEventListener('click', () => { p.shadows = !p.shadows; p.rendered = null; renderTray(); });
 
+      const handle = document.createElement('span');
+      handle.className = 'drag-handle';
+      handle.textContent = '⋮⋮';
+      handle.setAttribute('role', 'button');
+      handle.setAttribute('tabindex', '0');
+      handle.setAttribute('aria-label', I18N.t('page.drag'));
+      enableTrayDrag(handle, li, i);
+
       const up = document.createElement('button');
       up.type = 'button';
       up.className = 'secondary small';
@@ -973,13 +1124,45 @@
 
       controls.append(sel, sh, rs, up, down, del);
       body.append(title, controls);
-      li.append(img, body);
+      li.append(handle, img, body);
       list.appendChild(li);
     });
     const n = state.session.length;
     $('#trayInfo').textContent = n === 0 ? I18N.t('tray.empty') :
       I18N.t(n === 1 ? 'tray.pages1' : 'tray.pagesN', { n });
     $('#btnGenerate').disabled = n === 0;
+  }
+
+  /** Reordenação por arrasto (Etapa 4): segure a alça e arraste a página para cima ou para baixo. */
+  function enableTrayDrag(handle, li, i) {
+    handle.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault();
+      handle.setPointerCapture(ev.pointerId);
+      const items = [...$('#pageList').children];
+      const centers = items.map((el) => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; });
+      const startY = ev.clientY;
+      let target = i;
+      li.classList.add('dragging');
+      const onMove = (e) => {
+        const dy = e.clientY - startY;
+        li.style.transform = `translateY(${dy}px)`;
+        target = Core.dragTarget(centers, centers[i] + dy);
+      };
+      const onEnd = () => {
+        handle.removeEventListener('pointermove', onMove);
+        handle.removeEventListener('pointerup', onEnd);
+        handle.removeEventListener('pointercancel', onEnd);
+        li.classList.remove('dragging');
+        li.style.transform = '';
+        if (target !== i) {
+          state.session = Core.moveItem(state.session, i, target);
+          renderTray();
+        }
+      };
+      handle.addEventListener('pointermove', onMove);
+      handle.addEventListener('pointerup', onEnd);
+      handle.addEventListener('pointercancel', onEnd);
+    });
   }
 
   function movePage(i, delta) {
@@ -1017,7 +1200,7 @@
     c.getContext('2d').drawImage(bmp, 0, 0);
     if (bmp.close) bmp.close();
     const pixels = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
-    const out = processPixels({ data: pixels, w: c.width, h: c.height }, page.filter, page.shadows, page.restore, page.tone);
+    const out = await Heavy.run('processPage', [pixels, c.width, c.height, { filter: page.filter, shadows: page.shadows, restore: page.restore, tone: page.tone, sharpen: sharpenAmount() }]);
     let canvas = canvasFromRGBA(out);
     const big = Math.max(out.w, out.h);
     if (big > prof.maxSide) {
@@ -1076,7 +1259,8 @@
       const ocr = await runOcr(rendered); // null quando o OCR está desligado ou indisponível
       const docs = [];
       if (mode === 'multi') {
-        const pages = rendered.map((r, i) => ({ jpeg: r.jpeg, w: r.w, h: r.h, words: ocr ? ocr.pages[i].words : undefined }));
+        const wm = getWatermark();
+        const pages = rendered.map((r, i) => ({ jpeg: r.jpeg, w: r.w, h: r.h, words: ocr ? ocr.pages[i].words : undefined, watermark: wm || undefined }));
         docs.push({ id: uid(), name: base, createdAt: now, pageCount: rendered.length, folder, tags: [], thumb: thumbs[0],
           ocrText: ocr ? joinPageTexts(ocr.pages.map((p) => p.text)) : '',
           ocrLang: ocr ? ocr.lang : '',
@@ -1084,7 +1268,7 @@
       } else {
         rendered.forEach((r, i) => {
           const name = rendered.length > 1 ? base + ' - ' + (i + 1) : base;
-          const page = { jpeg: r.jpeg, w: r.w, h: r.h, words: ocr ? ocr.pages[i].words : undefined };
+          const page = { jpeg: r.jpeg, w: r.w, h: r.h, words: ocr ? ocr.pages[i].words : undefined, watermark: getWatermark() || undefined };
           docs.push({ id: uid(), name, createdAt: now + i, pageCount: 1, folder, tags: [], thumb: thumbs[i],
             ocrText: ocr ? ocr.pages[i].text : '', ocrLang: ocr ? ocr.lang : '',
             pdf: blobFromBytes(Core.buildPdf([page]), 'application/pdf') });
@@ -1469,16 +1653,12 @@
       catch (e) { toast('Não foi possível copiar. Selecione o texto.'); }
     });
     $('#btnConfirmCrop').addEventListener('click', confirmPage);
+    $('#btnSelectMode').addEventListener('click', () => setSelectMode(!state.selectMode));
+    $('#btnBulkCancel').addEventListener('click', () => setSelectMode(false));
+    $('#btnBulkOrganize').addEventListener('click', bulkOrganize);
+    $('#btnBulkTrash').addEventListener('click', bulkTrash);
     $('#btnRedetect').addEventListener('click', () => {
-      if (!state.current) return;
-      const d = detect(state.current.img);
-      state.current.quad = d.quad;
-      state.current.candidates = d.candidates || [d.quad];
-      state.current.auto = d.auto;
-      $('#previewWrap').hidden = true;
-      setReviewStatus(d.auto);
-      drawReview();
-      renderCandidates();
+      if (state.current) findQuad(state.current);
     });
     $('#btnCancelReview').addEventListener('click', cancelReview);
 
@@ -1513,6 +1693,7 @@
     $('#btnRotateL').addEventListener('click', () => rotateCurrent(-1));
     $('#btnRotateR').addEventListener('click', () => rotateCurrent(1));
     $('#skinToggle').addEventListener('change', (e) => localStorage.setItem('azure-scanner.removeSkin', e.target.checked ? 'on' : 'off'));
+    $('#watermarkInput').addEventListener('change', (e) => localStorage.setItem('azure-scanner.watermark', cleanText(e.target.value, 40)));
     $('#livePreviewToggle').addEventListener('change', (e) => localStorage.setItem('azure-scanner.livePreview', e.target.checked ? 'on' : 'off'));
     $('#brightRange').addEventListener('input', (e) => { if (state.current) { state.current.tone.b = +e.target.value; $('#previewWrap').hidden = true; } });
     $('#contrastRange').addEventListener('input', (e) => { if (state.current) { state.current.tone.c = +e.target.value; $('#previewWrap').hidden = true; } });
@@ -1556,6 +1737,7 @@
     $('#sharpenSelect').value = localStorage.getItem('azure-scanner.sharpen') || 'media';
     $('#shutterToggle').checked = localStorage.getItem('azure-scanner.shutterSound') === 'on';
     $('#livePreviewToggle').checked = livePreviewOn();
+    $('#watermarkInput').value = getWatermark();
     $('#skinToggle').checked = removeSkinOn();
   }
 

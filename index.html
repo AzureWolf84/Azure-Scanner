@@ -42,6 +42,15 @@
         <div id="ocrList"></div>
       </details>
       <h2 data-i18n="home.library">Meus documentos</h2>
+      <div class="bulk-toolbar">
+        <button id="btnSelectMode" class="secondary small" type="button" data-i18n="btn.select" aria-pressed="false">Selecionar</button>
+      </div>
+      <div id="bulkBar" class="bulk-bar" role="group" aria-label="Ações em lote" hidden>
+        <span id="bulkCount" aria-live="polite"></span>
+        <button id="btnBulkOrganize" class="secondary small" type="button" data-i18n="btn.bulkOrganize">Organizar</button>
+        <button id="btnBulkTrash" class="secondary small danger" type="button" data-i18n="btn.bulkTrash">Lixeira</button>
+        <button id="btnBulkCancel" class="secondary small" type="button" data-i18n="btn.cancel">Cancelar</button>
+      </div>
       <ul id="library" class="library"></ul>
     </section>
 
@@ -74,6 +83,8 @@
       <label class="radio toggle"><input id="shutterToggle" type="checkbox"> <span data-i18n="settings.shutter">Som do obturador na captura</span></label>
       <label class="radio toggle"><input id="skinToggle" type="checkbox"> <span data-i18n="settings.removeSkin">Remover dedos e mãos da imagem</span></label>
       <label class="radio toggle"><input id="livePreviewToggle" type="checkbox"> <span data-i18n="settings.livePreview">Pré-visualização tratada na câmera</span></label>
+      <label class="field"><span data-i18n="settings.watermark">Marca d'água nas páginas (deixe vazio para não usar)</span>
+        <input id="watermarkInput" type="text" maxlength="40" autocomplete="off" placeholder="Ex.: CONFIDENCIAL"></label>
       <h2 data-i18n="settings.trash">Lixeira</h2>
       <p class="hint" data-i18n="settings.trashHint">Documentos excluídos ficam aqui por 30 dias.</p>
       <ul id="trashList" class="library"></ul>

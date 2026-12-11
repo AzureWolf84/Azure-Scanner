@@ -4,9 +4,25 @@
 (function (root) {
   'use strict';
   const APP = {
-    version: '1.10.0',
+    version: '1.15.0',
     build: '2026-11-28',
     changelog: [
+      { version: '1.15.0', items: [
+        'Etapa 4 (3 de 3, parte 1): marca d\'água nas páginas do PDF, configurável em Configurações.'
+      ] },
+      { version: '1.14.0', items: [
+        'Etapa 4 (2 de 3): seleção múltipla na biblioteca, com organização e envio para a lixeira em lote.'
+      ] },
+      { version: '1.13.0', items: [
+        'Etapa 4 (1 de 3): reordenar páginas arrastando pela alça na bandeja da digitalização.'
+      ] },
+      { version: '1.12.0', items: [
+        'Análise da câmera ao vivo (contorno e prévia tratada) roda no worker; a tela não trava durante o enquadramento.'
+      ] },
+      { version: '1.11.0', items: [
+        'Processamento pesado (busca da folha, recorte, correção de inclinação, tratamento de página) roda em segundo plano, sem travar a tela.',
+        'A revisão abre na hora; o contorno da folha chega logo em seguida.'
+      ] },
       { version: '1.10.0', items: [
         'Removido o cofre de documentos de identidade (senha e biometria).',
         'Documentos de identidade gravados em versões anteriores são apagados ao abrir o app.'

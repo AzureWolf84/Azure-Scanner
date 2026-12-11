@@ -96,6 +96,11 @@ def write_bundle(path, version):
     html = html.replace("url('background.jpg')", f"url('{data_uri('background.jpg', 'image/jpeg')}')")
     html = html.replace('src="icon-192.png"', f'src="{data_uri("icon-192.png", "image/png")}"')
     html = html.replace('<body>', '<body>\n<script>window.AZURE_BUNDLE = true;</script>', 1)
+    # worker embutido como texto: core + worker, sem importScripts (no HTML único não há arquivos externos)
+    worker_src = read('worker.js').replace("importScripts('./core.js');", '')
+    worker_text = read('core.js') + '\n' + worker_src
+    assert '</script' not in worker_text.lower(), 'worker contém </script'
+    html = html.replace('</body>', '<script type="text/plain" id="azure-worker-src">\n' + worker_text + '\n</script>\n</body>', 1)
     html = html.replace('<title>Azure Scanner</title>', f'<title>Azure Scanner {version}</title>', 1)
     if re.search(r'<(script|link)[^>]+(src|href)="(?!https?:)[^"]+"', html):
         sys.exit('ERRO: o HTML único ainda referencia arquivos externos')

@@ -1,11 +1,11 @@
 /* Azure Scanner - service worker. VERSION precisa ser igual a version.js (conferido por build.py).
  * Chrome só instala uma nova versão do service worker quando este arquivo muda; por isso a
  * versão fica escrita aqui, e não importada de outro arquivo. */
-const VERSION = '1.10.0';
+const VERSION = '1.15.0';
 const CACHE = 'azure-scanner-app-' + VERSION;
 const MODELS = 'azure-scanner-models'; // modelos de OCR/tradução/fórmulas (gerenciados pelo app)
 const SHELL = [
-  './', './index.html', './styles.css', './version.js', './core.js', './i18n.js', './ocr.js',
+  './', './index.html', './styles.css', './version.js', './core.js', './worker.js', './i18n.js', './ocr.js',
  './translate.js', './latex.js', './app.js', './manifest.json',
   './icon-192.png', './icon-512.png', './background.jpg',
   // motores: opcionais (instalados por fetch-vendor.sh); a instalação não falha sem eles

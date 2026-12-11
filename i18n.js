@@ -175,7 +175,15 @@
       'review.contrast': 'Contraste',
       'settings.livePreview': 'Pré-visualização tratada na câmera',
       'review.candidate': 'Contorno {n}',
-      'camera.batch': 'Modo lote'
+      'camera.batch': 'Modo lote',
+      'page.drag': 'Arrastar para reordenar',
+      'btn.select': 'Selecionar',
+      'btn.done': 'Concluir',
+      'btn.bulkOrganize': 'Organizar',
+      'btn.bulkTrash': 'Lixeira',
+      'bulk.count': '{n} selecionado(s)',
+      'bulk.select': 'Selecionar {name}',
+      'settings.watermark': 'Marca d\'água nas páginas (deixe vazio para não usar)'
     },
     'en': {
       'app.brand': 'Azure Scanner',
@@ -345,7 +353,15 @@
       'review.contrast': 'Contrast',
       'settings.livePreview': 'Enhanced live preview on the camera',
       'review.candidate': 'Outline {n}',
-      'camera.batch': 'Batch mode'
+      'camera.batch': 'Batch mode',
+      'page.drag': 'Drag to reorder',
+      'btn.select': 'Select',
+      'btn.done': 'Done',
+      'btn.bulkOrganize': 'Organize',
+      'btn.bulkTrash': 'Trash',
+      'bulk.count': '{n} selected',
+      'bulk.select': 'Select {name}',
+      'settings.watermark': 'Page watermark (leave empty for none)'
     }
   };
 

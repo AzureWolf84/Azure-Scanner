@@ -1,5 +1,21 @@
 # Histórico de versões
 
+## 1.15.0
+- Etapa 4 (3 de 3, parte 1): marca d\'água nas páginas do PDF, configurável em Configurações.
+
+## 1.14.0
+- Etapa 4 (2 de 3): seleção múltipla na biblioteca, com organização e envio para a lixeira em lote.
+
+## 1.13.0
+- Etapa 4 (1 de 3): reordenar páginas arrastando pela alça na bandeja da digitalização.
+
+## 1.12.0
+- Análise da câmera ao vivo (contorno e prévia tratada) roda no worker; a tela não trava durante o enquadramento.
+
+## 1.11.0
+- Processamento pesado (busca da folha, recorte, correção de inclinação, tratamento de página) roda em segundo plano, sem travar a tela.
+- A revisão abre na hora; o contorno da folha chega logo em seguida.
+
 ## 1.10.0
 - Removido o cofre de documentos de identidade (senha e biometria).
 - Documentos de identidade gravados em versões anteriores são apagados ao abrir o app.
