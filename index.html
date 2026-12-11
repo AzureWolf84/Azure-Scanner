@@ -31,7 +31,6 @@
         <button id="btnNew" class="primary hero-scan" type="button" data-i18n="btn.new">Nova digitalização</button>
         <label class="secondary" for="importInput" data-i18n="btn.import">Importar imagem</label>
         <input id="importInput" type="file" accept="image/*" multiple hidden>
-        <button id="btnVault" class="secondary" type="button" data-i18n="btn.vault">Documentos de identidade 🔒</button>
       </div>
       <div class="toolbar">
         <input id="searchInput" type="search" data-i18n-attr="placeholder:home.search" aria-label="Buscar documentos">
@@ -83,11 +82,6 @@
         <button id="btnExport" class="secondary" type="button" data-i18n="settings.export">Exportar meus dados (ZIP)</button>
         <button id="btnWipe" class="secondary danger" type="button" data-i18n="settings.wipe">Apagar todos os meus dados</button>
       </div>
-      <h2 data-i18n="settings.protection">Proteção dos documentos de identidade</h2>
-      <p class="hint"><span data-i18n="settings.current">Atual</span>: <strong id="protectionCurrent">…</strong></p>
-      <div class="actions">
-        <button id="btnProtection" class="secondary" type="button" data-i18n="btn.changeProtection">Alterar proteção</button>
-      </div>
       <h2 data-i18n="settings.about">Sobre</h2>
       <p class="hint"><span data-i18n="settings.version">Versão</span>: <strong id="appVersion"></strong> · <span id="appBuild"></span></p>
       <div class="actions">
@@ -101,44 +95,32 @@
       <p class="hint" data-i18n="settings.license">Modelos: Tesseract.js (Apache-2.0), Opus-MT (CC-BY-4.0), pix2tex (MIT).</p>
     </section>
 
-    <!-- Cofre de documentos de identidade (cifrado, liberado por biometria) -->
-    <section id="vault" class="view" hidden>
-      <div class="actions">
-        <button id="btnIdentityNew" class="primary" type="button" data-i18n="btn.newIdentity">Novo documento de identidade</button>
-        <button id="btnVaultLock" class="ghost" type="button" data-i18n="btn.lock">Bloquear cofre</button>
-      </div>
-      <p class="hint" data-i18n="vault.desc">Documentos cifrados. Só aparecem após desbloqueio (biometria ou senha) e são bloqueados ao sair do app.</p>
-      <ul id="vaultList" class="library"></ul>
-    </section>
-
-    <!-- Câmera: captura com painel inferior (filtros e disparo) -->
-    <section id="camera" class="view" hidden>
-      <div class="camera-wrap">
+    <!-- Câmera: modelo 1 (preview total, controles mínimos) -->
+    <section id="camera" class="view cam-full" hidden>
+      <div class="cam-stage">
         <video id="video" playsinline muted autoplay></video>
         <canvas id="liveOverlay" class="live-overlay" aria-hidden="true"></canvas>
         <div id="focusRing" class="focus-ring" hidden></div>
-        <p id="camHint" class="hint" data-i18n="camera.hint">Enquadre a folha inteira dentro da tela.</p>
-      </div>
-      <div class="cam-panel">
-        <div class="chips" id="camFilters" role="group" aria-label="Filtro" data-i18n-attr="aria-label:camera.filters">
+        <div class="cam-top">
+          <button id="btnCancelCamera" class="cam-icon" type="button" aria-label="Voltar" data-i18n-attr="aria-label:btn.back"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
+          <label class="cam-select-wrap"><span class="sr-only" data-i18n="camera.select">Câmera</span>
+            <select id="cameraSelect" aria-label="Câmera"></select>
+          </label>
+        </div>
+        <p id="camHint" class="cam-hint" data-i18n="camera.hint">Enquadre a folha inteira dentro da tela.</p>
+        <div class="chips cam-filters" id="camFilters" role="group" aria-label="Filtros de digitalização" data-i18n-attr="aria-label:camera.filters">
           <button type="button" class="chip" data-filter="auto" data-i18n="filter.auto">Automático (recomendado)</button>
           <button type="button" class="chip" data-filter="bw" data-i18n="filter.bw">Preto e branco</button>
           <button type="button" class="chip" data-filter="gray" data-i18n="filter.gray">Cinza</button>
           <button type="button" class="chip" data-filter="original" data-i18n="filter.original">Cor original</button>
         </div>
-        <div class="cam-controls">
-          <label class="field cam-select"><span data-i18n="camera.select">Câmera</span>
-            <select id="cameraSelect" aria-label="Câmera"></select>
-          </label>
-          <label class="field cam-zoom"><span data-i18n="camera.zoom">Zoom</span>
-            <input id="zoomRange" type="range" hidden aria-label="Zoom">
-          </label>
+        <div class="cam-zoom-wrap">
+          <input id="zoomRange" class="cam-zoom" type="range" hidden aria-label="Zoom" data-i18n-attr="aria-label:camera.zoom">
         </div>
-        <label class="radio toggle"><input id="batchToggle" type="checkbox"> <span data-i18n="camera.batch">Modo lote (volta à câmera após cada página)</span></label>
-        <div class="shutter-row">
-          <button id="btnCancelCamera" class="secondary" type="button" data-i18n="btn.cancel">Cancelar</button>
-          <button id="btnCapture" class="primary" type="button" aria-label="Capturar" data-i18n-attr="aria-label:btn.capture"></button>
-          <span style="min-width:96px"></span>
+        <div class="cam-bottom">
+          <label class="cam-batch"><input id="batchToggle" type="checkbox"> <span data-i18n="camera.batch">Modo lote</span></label>
+          <button id="btnCapture" class="cam-shutter" type="button" aria-label="Capturar" data-i18n-attr="aria-label:btn.capture"></button>
+          <span class="cam-spacer" aria-hidden="true"></span>
         </div>
       </div>
     </section>
@@ -243,41 +225,6 @@
     </div>
   </div>
 
-  <!-- Escolha do método de proteção do cofre -->
-  <div id="methodDialog" class="dialog" hidden role="dialog" aria-modal="true" aria-labelledby="methodTitle">
-    <div class="dialog-card">
-      <h2 id="methodTitle" data-i18n="vault.methodTitle">Proteger documentos de identidade</h2>
-      <p class="hint" data-i18n="vault.methodDesc">A proteção é opcional. Escolha como liberar o cofre; você pode alterá-la depois em Configurações.</p>
-      <fieldset class="field">
-        <label class="radio"><input type="radio" name="vmethod" value="biometric" checked> <span data-i18n="vault.method.biometric">Biometria do aparelho</span></label>
-        <label class="radio"><input type="radio" name="vmethod" value="password"> <span data-i18n="vault.method.password">Senha</span></label>
-      </fieldset>
-      <div class="actions">
-        <button id="btnMethodOk" class="primary" type="button" data-i18n="btn.continue">Continuar</button>
-        <button id="btnMethodCancel" class="ghost" type="button" data-i18n="btn.cancel">Cancelar</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Senha do cofre (criação e desbloqueio). A senha nunca é guardada. -->
-  <div id="passDialog" class="dialog" hidden role="dialog" aria-modal="true" aria-labelledby="passTitle">
-    <div class="dialog-card">
-      <h2 id="passTitle">Digite a senha do cofre</h2>
-      <label class="field"><span data-i18n="vault.password">Senha</span>
-        <input id="passInput" type="password" autocomplete="new-password" minlength="8">
-      </label>
-      <label class="field" id="passConfirmWrap" hidden><span data-i18n="vault.passwordConfirm">Confirmar senha</span>
-        <input id="passConfirm" type="password" autocomplete="new-password" minlength="8">
-      </label>
-      <p class="hint" data-i18n="vault.passwordHint">Mínimo de 8 caracteres. A senha não é guardada no aparelho. Sem ela, os documentos não podem ser abertos, nem pelo app nem por suporte.</p>
-      <p id="passError" class="hint danger" role="alert"></p>
-      <div class="actions">
-        <button id="btnPassOk" class="primary" type="button" data-i18n="btn.confirm">Confirmar</button>
-        <button id="btnPassCancel" class="ghost" type="button" data-i18n="btn.cancel">Cancelar</button>
-      </div>
-    </div>
-  </div>
-
   <div id="updateBanner" class="update-banner" role="status" hidden>
     <span id="updateText"></span>
     <button id="btnReload" class="primary small" type="button" data-i18n="update.reload">Recarregar</button>
@@ -325,7 +272,6 @@
   <script src="core.js"></script>
   <script src="i18n.js"></script>
   <script src="ocr.js"></script>
-  <script src="identity.js"></script>
   <script src="translate.js"></script>
   <script src="latex.js"></script>
   <script src="app.js"></script>

@@ -4,9 +4,20 @@
 (function (root) {
   'use strict';
   const APP = {
-    version: '1.8.5',
+    version: '1.10.0',
     build: '2026-11-28',
     changelog: [
+      { version: '1.10.0', items: [
+        'Removido o cofre de documentos de identidade (senha e biometria).',
+        'Documentos de identidade gravados em versões anteriores são apagados ao abrir o app.'
+      ] },
+      { version: '1.9.0', items: [
+        'Nova tela de captura em tela cheia: preview total, filtros sobre a imagem, zoom na borda e captura na base.'
+      ] },
+      { version: '1.8.6', items: [
+        'Prévia ao vivo segue o filtro escolhido: com Cor original, mostra a imagem sem tratamento.',
+        'Detecção ao vivo mais leve (uma passagem por quadro).'
+      ] },
       { version: '1.8.5', items: [
         'Captura com menos cópias de imagem (mais leve no momento da foto); recorte final até 3500 px.',
         'Preview da câmera ocupa o espaço disponível, sem o painel cobrindo a imagem.',

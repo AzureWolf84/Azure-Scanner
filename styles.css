@@ -287,3 +287,26 @@ button.secondary, label.secondary { background: var(--surface-2); color: var(--t
 #camera { min-height: calc(100dvh - 80px); }
 #camera .camera-wrap { flex: 1 1 0; min-height: 0; }
 #camera .cam-panel { position: relative; bottom: auto; flex: none; }
+
+/* ===== Modelo 1: câmera em tela cheia ===== */
+#camera.cam-full { position: fixed; inset: 0; z-index: 35; background: #000; margin: 0; padding: 0; max-width: none; min-height: 0; display: block; }
+#camera.cam-full[hidden] { display: none !important; }
+#camera .cam-stage { position: absolute; inset: 0; overflow: hidden; background: #000; }
+#camera #video { position: absolute; inset: 0; width: 100%; height: 100%; max-height: none; object-fit: contain; background: #000; }
+#camera .live-overlay { position: absolute; left: 0; top: 0; }
+#camera .cam-top { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 10px; padding: calc(env(safe-area-inset-top, 0px) + 10px) 12px 24px; background: linear-gradient(#000b, #0000); z-index: 2; }
+#camera .cam-icon { width: 44px; height: 44px; min-height: 44px; border-radius: 50%; padding: 0; background: #0008; color: #fff; border: 0; font-size: 20px; }
+#camera .cam-select-wrap { flex: 1; min-width: 0; }
+#camera .cam-select-wrap select { width: 100%; min-height: 44px; border-radius: 22px; background: #0008; color: #fff; border: 0; padding: 0 14px; font-size: .92rem; }
+#camera .cam-hint { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 66px); left: 12px; right: 12px; margin: 0; text-align: center; color: #fff; background: #0008; border-radius: 16px; padding: 6px 12px; font-size: .88rem; z-index: 2; pointer-events: none; }
+#camera .cam-filters { position: absolute; left: 0; right: 0; bottom: 150px; display: flex; flex-wrap: nowrap; gap: 8px; overflow-x: auto; padding: 0 12px 4px; margin: 0; z-index: 2; scrollbar-width: none; }
+#camera .cam-filters .chip { background: #0008; color: #fff; border: 1px solid #fff4; min-height: 40px; padding: 6px 14px; white-space: nowrap; flex: none; font-size: .88rem; }
+#camera .cam-filters .chip[aria-pressed="true"] { background: #3d8bff; border-color: #3d8bff; }
+#camera .cam-zoom-wrap { position: absolute; right: 0; top: 50%; width: 56px; height: 240px; transform: translateY(-50%); z-index: 2; }
+#camera .cam-zoom { position: absolute; top: 50%; left: 50%; width: 220px; transform: translate(-50%, -50%) rotate(-90deg); }
+#camera .cam-bottom { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: space-between; padding: 14px 28px calc(18px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(#0000, #000c); z-index: 2; }
+#camera .cam-batch { color: #fff; font-size: .85rem; display: flex; align-items: center; gap: 6px; min-width: 96px; }
+#camera .cam-batch input { width: 18px; height: 18px; }
+#camera .cam-shutter { width: 78px; height: 78px; min-height: 78px; border-radius: 50%; padding: 0; background: #fff; border: 5px solid #fff4; box-shadow: 0 0 0 2px #fff; }
+#camera .cam-shutter::after { content: ''; display: block; width: 62px; height: 62px; border-radius: 50%; background: #3d8bff; margin: auto; }
+#camera .cam-spacer { min-width: 96px; }
