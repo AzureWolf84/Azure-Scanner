@@ -13,9 +13,7 @@
     stream: null,
     importQueue: [],
     defaults: { filter: 'auto', shadows: false }, // última escolha, reaproveitada no lote
-    lastDocs: [],
-    vaultKey: null,   // CryptoKey do cofre; existe só com o cofre desbloqueado
-    identity: null    // captura em andamento de um documento de identidade
+    lastDocs: []
   };
 
   /* ---------- Utilidades ---------- */
@@ -29,7 +27,7 @@
   }
 
   function show(id) {
-    ['home', 'camera', 'review', 'tray', 'vault', 'settings'].forEach((v) => { $('#' + v).hidden = v !== id; });
+    ['home', 'camera', 'review', 'tray', 'settings'].forEach((v) => { $('#' + v).hidden = v !== id; });
   }
 
   function uid() {
@@ -420,9 +418,7 @@
   async function startCamera(deviceId) {
     show('camera');
     showCamFilter();
-    $('#camHint').textContent = state.identity
-      ? I18N.t('camera.hintIdentity', { side: I18N.t(state.identity.step === 'front' ? 'camera.front' : 'camera.back') })
-      : I18N.t('camera.hint');
+    $('#camHint').textContent = I18N.t('camera.hint');
     try {
       state.stream = await openCameraStream(deviceId || cam.deviceId);
       cam.track = state.stream.getVideoTracks()[0];
@@ -445,12 +441,6 @@
       startLive();
     } catch (e) {
       stopCamera();
-      if (state.identity) {
-        state.identity = null;
-        renderVault().catch(() => show('home'));
-        toast('Câmera indisponível.');
-        return;
-      }
       showTrayOrHome();
       toast('Câmera indisponível. Use "Importar imagem".');
     }
@@ -513,7 +503,7 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, cw, ch);
     const L = videoLayout(v, cw, ch);
-    if (livePreviewOn() && live.enhCanvas) {
+    if (livePreviewOn() && state.defaults.filter === 'auto' && live.enhCanvas) {
       ctx.fillStyle = '#000';
       ctx.fillRect(0, 0, cw, ch);
       ctx.drawImage(live.enhCanvas, L.ox, L.oy, v.videoWidth * L.s, v.videoHeight * L.s);
@@ -552,7 +542,7 @@
     const ctx = live.canvas.getContext('2d');
     ctx.drawImage(v, 0, 0, ww, hh);
     const px = ctx.getImageData(0, 0, ww, hh).data;
-    if (livePreviewOn() && ts - live.lastEnh > 220) {
+    if (livePreviewOn() && state.defaults.filter === 'auto' && ts - live.lastEnh > 220) {
       live.lastEnh = ts;
       const enh = Core.applyFilter(px, ww, hh, 'auto', { sharpen: 0 });
       if (!live.enhCanvas) live.enhCanvas = document.createElement('canvas');
@@ -560,7 +550,9 @@
       live.enhCanvas.height = hh;
       live.enhCanvas.getContext('2d').putImageData(new ImageData(enh.data, ww, hh), 0, 0);
     }
-    const corners = Core.detectQuad(px, ww, hh) || Core.detectCorners(Core.toGray(px, ww, hh), ww, hh);
+    // ao vivo: uma passagem só (mais leve); a análise completa é feita na captura
+    const cands = Core._detectPass(px, ww, hh, false);
+    const corners = cands && cands.length ? cands[0] : null;
     if (corners) {
       const f = v.videoWidth / ww;
       const q = corners.map((p) => [p[0] * f, p[1] * f]);
@@ -571,9 +563,9 @@
       live.quad = null;
       live.stable = 0;
     }
-    if (!state.identity) $('#camHint').textContent = I18N.t(live.stable >= 3 ? 'camera.detected' : 'camera.searching');
+    $('#camHint').textContent = I18N.t(live.stable >= 3 ? 'camera.detected' : 'camera.searching');
     drawLive();
-    if (autoCaptureOn() && live.stable >= 8 && !live.firing && !state.identity && state.stream) {
+    if (autoCaptureOn() && live.stable >= 8 && !live.firing && state.stream) {
       live.firing = true;
       captureFrame();
     }
@@ -878,7 +870,6 @@
       let warped = autoRotateOn() ? Core.deskew(warpedRaw.data, warpedRaw.w, warpedRaw.h) : warpedRaw;
       warped = Core.trimMargins(warped.data, warped.w, warped.h);
       if (removeSkinOn()) warped = Core.removeSkin(warped.data, warped.w, warped.h);
-      if (state.identity) { await confirmIdentityFace(cur, warped); return; }
       const parts = cur.book ? splitSpreadParts(warped) : [warped];
       for (const part of parts) {
         const jpeg = await encodeJpeg(canvasFromRGBA(part), 0.92);
@@ -914,7 +905,6 @@
   }
 
   function cancelReview() {
-    if (state.identity) { cancelIdentity(); return; }
     const cur = state.current;
     state.current = null;
     if (cur && cur.fromImport && state.importQueue.length) { processImportQueue(); return; }
@@ -1421,331 +1411,6 @@
     hint.textContent = any ? '' : I18N.t('save.ocrHint');
   }
 
-  /* ---------- Documentos de identidade (cofre) ---------- */
-  async function unlockVault(cfg) {
-    const secret = await Identity.unlock(navigator.credentials, cfg);
-    return Identity.deriveKey(crypto.subtle, secret);
-  }
-
-  function identityErrorMessage(e) {
-    if (e && e.code === Identity.ERR_PRF) {
-      return 'Seu aparelho ou navegador não oferece a proteção exigida. Nenhum documento de identidade foi guardado.';
-    }
-    if (e && /cancel/i.test(e.message || '')) return 'Autenticação cancelada.';
-    return 'Não foi possível desbloquear os documentos de identidade.';
-  }
-
-  /* ----- Diálogos de proteção ----- */
-  function askMethod(currentMethod) {
-    return new Promise((resolve) => {
-      const want = currentMethod === 'password' ? 'password' : 'biometric';
-      document.querySelector('input[name="vmethod"][value="' + want + '"]').checked = true;
-      const finish = (val) => {
-        $('#btnMethodOk').onclick = null;
-        $('#btnMethodCancel').onclick = null;
-        $('#methodDialog').hidden = true;
-        resolve(val);
-      };
-      $('#btnMethodOk').onclick = () => finish(document.querySelector('input[name="vmethod"]:checked').value);
-      $('#btnMethodCancel').onclick = () => finish(null);
-      $('#methodDialog').hidden = false;
-    });
-  }
-
-  /** Pede a senha. Na criação, exige confirmação e tamanho mínimo. Retorna a senha ou null. */
-  function askPassword(opts) {
-    return new Promise((resolve) => {
-      const input = $('#passInput'), conf = $('#passConfirm'), err = $('#passError');
-      $('#passTitle').textContent = I18N.t(opts.setup ? 'vault.passwordSetupTitle' : 'vault.passwordUnlockTitle');
-      $('#passConfirmWrap').hidden = !opts.setup;
-      input.value = '';
-      conf.value = '';
-      err.textContent = opts.error ? I18N.t(opts.error) : '';
-      const finish = (val) => {
-        $('#btnPassOk').onclick = null;
-        $('#btnPassCancel').onclick = null;
-        input.value = '';
-        conf.value = '';
-        $('#passDialog').hidden = true;
-        resolve(val);
-      };
-      $('#btnPassOk').onclick = () => {
-        const pw = input.value;
-        if (opts.setup) {
-          if (Identity.validatePassword(pw)) { err.textContent = I18N.t('vault.passwordShort'); return; }
-          if (pw !== conf.value) { err.textContent = I18N.t('vault.passwordMismatch'); return; }
-        } else if (!pw) {
-          err.textContent = I18N.t('vault.passwordRequired');
-          return;
-        }
-        finish(pw);
-      };
-      $('#btnPassCancel').onclick = () => finish(null);
-      $('#passDialog').hidden = false;
-      input.focus();
-    });
-  }
-
-  /** Gera a chave e a configuração do método escolhido, sem gravar nada ainda. */
-  async function prepareProtection(method) {
-    if (method === 'password') {
-      const pw = await askPassword({ setup: true });
-      if (pw === null) return null;
-      const salt = Identity.newSalt(16);
-      const iterations = Identity.PBKDF2_ITER;
-      const key = await Identity.deriveFromPassword(crypto.subtle, pw, salt, iterations);
-      const verifier = await Identity.makeVerifier(crypto.subtle, key);
-      return {
-        cfg: { method: 'password', pwSalt: Identity.b64(salt), pwIterations: iterations,
-          verifier: Identity.b64(verifier), createdAt: Date.now() },
-        key
-      };
-    }
-    const reg = await Identity.register(navigator.credentials);
-    const cfg = { method: 'biometric', credentialId: reg.credentialId, prfSalt: reg.prfSalt, createdAt: Date.now() };
-    const key = await unlockVault(cfg); // valida o PRF antes de gravar
-    return { cfg, key };
-  }
-
-  /** Desbloqueio por senha: repete o pedido até a senha conferir ou o usuário cancelar. */
-  async function unlockWithPassword(cfg) {
-    let error = null;
-    for (;;) {
-      const pw = await askPassword({ setup: false, error });
-      if (pw === null) return null;
-      toast(I18N.t('vault.verifying'));
-      const key = await Identity.deriveFromPassword(crypto.subtle, pw, Identity.unb64(cfg.pwSalt), cfg.pwIterations);
-      if (await Identity.checkVerifier(crypto.subtle, key, Identity.unb64(cfg.verifier))) return key;
-      error = 'vault.passwordWrong';
-    }
-  }
-
-  /** Abre o cofre. Na primeira vez, pergunta o método (biometria ou senha; a proteção é opcional). */
-  async function openVault() {
-    try {
-      if (!state.vaultKey) {
-        const cfg = await getConfig();
-        if (!cfg) {
-          const method = await askMethod(null);
-          if (!method) return;
-          if (method === 'biometric' && !Identity.isSupported(window)) { toast(I18N.t('vault.noBiometric')); return; }
-          const prep = await prepareProtection(method);
-          if (!prep) return;
-          await putConfig(prep.cfg);
-          state.vaultKey = prep.key;
-        } else {
-          const key = cfg.method === 'password' ? await unlockWithPassword(cfg) : await unlockVault(cfg);
-          if (!key) return;
-          state.vaultKey = key;
-        }
-      }
-      await renderVault();
-    } catch (e) {
-      state.vaultKey = null;
-      toast(identityErrorMessage(e));
-    }
-  }
-
-  /**
-   * Regrava todos os documentos de identidade com a nova chave. Se algo falhar,
-   * restaura os registros originais e propaga o erro (nada muda para o usuário).
-   */
-  async function reencryptIdentityDocs(oldKey, newKey) {
-    const docs = (await listDocs()).filter((d) => d.kind === 'identity');
-    const plain = [];
-    for (const d of docs) {
-      plain.push({ id: d.id, createdAt: d.createdAt, payload: await Identity.decrypt(crypto.subtle, oldKey, d.encrypted) });
-    }
-    const originals = docs.map((d) => Object.assign({}, d));
-    try {
-      for (const item of plain) {
-        const encrypted = await Identity.encrypt(crypto.subtle, newKey, item.payload);
-        await saveDoc({ id: item.id, kind: 'identity', createdAt: item.createdAt, encrypted });
-      }
-    } catch (e) {
-      for (const o of originals) await saveDoc(o);
-      throw e;
-    }
-  }
-
-  /** Troca o método de proteção (exige o cofre desbloqueado ou o método atual). */
-  async function changeProtection() {
-    try {
-      const cfg = await getConfig();
-      if (cfg && !state.vaultKey) {
-        const key = cfg.method === 'password' ? await unlockWithPassword(cfg) : await unlockVault(cfg);
-        if (!key) return;
-        state.vaultKey = key;
-      }
-      const method = await askMethod(cfg ? cfg.method : null);
-      if (!method) return;
-      if (method === 'biometric' && !Identity.isSupported(window)) { toast(I18N.t('vault.noBiometric')); return; }
-      const prep = await prepareProtection(method);
-      if (!prep) return;
-      await reencryptIdentityDocs(state.vaultKey, prep.key);
-      await putConfig(prep.cfg);
-      state.vaultKey = prep.key;
-      toast(I18N.t('vault.protectionChanged'));
-      updateProtectionLabel();
-    } catch (e) {
-      toast(I18N.t('vault.protectionFailed'));
-    }
-  }
-
-  async function updateProtectionLabel() {
-    try {
-      const cfg = await getConfig();
-      const label = !cfg ? 'protection.none' : cfg.method === 'password' ? 'protection.password' : 'protection.biometric';
-      $('#protectionCurrent').textContent = I18N.t(label);
-    } catch (e) {
-      $('#protectionCurrent').textContent = '—';
-    }
-  }
-
-  function lockVault() {
-    state.vaultKey = null;
-    state.identity = null;
-    if (!$('#vault').hidden) {
-      show('home');
-      renderLibrary();
-    }
-  }
-
-  async function openIdentityRecord(d) {
-    const payload = await Identity.decrypt(crypto.subtle, state.vaultKey, d.encrypted);
-    const { meta, pdf } = Identity.unpackPayload(payload);
-    const safe = String(meta.name || 'documento').replace(/[\\/:*?"<>|]+/g, '_').slice(0, 80);
-    return { name: meta.name, file: new File([pdf], safe + '.pdf', { type: 'application/pdf' }) };
-  }
-
-  async function renderVault() {
-    show('vault');
-    const list = $('#vaultList');
-    list.textContent = '';
-    const docs = (await listDocs()).filter((d) => d.kind === 'identity').sort((a, b) => b.createdAt - a.createdAt);
-    if (!docs.length) {
-      const li = document.createElement('li');
-      li.className = 'empty';
-      li.textContent = I18N.t('vault.empty');
-      list.appendChild(li);
-      return;
-    }
-    for (const d of docs) list.appendChild(await identityItem(d));
-  }
-
-  async function identityItem(d) {
-    const li = document.createElement('li');
-    let rec = null;
-    try { rec = await openIdentityRecord(d); } catch (e) { rec = null; }
-
-    const name = document.createElement('div');
-    name.className = 'doc-name';
-    name.textContent = rec ? rec.name : I18N.t('vault.unreadable');
-    const meta = document.createElement('div');
-    meta.className = 'doc-meta';
-    meta.textContent = new Date(d.createdAt).toLocaleString('pt-BR') + ' · ' + I18N.t('vault.meta');
-    li.append(name, meta);
-
-    const actions = document.createElement('div');
-    actions.className = 'doc-actions';
-    if (rec) {
-      actions.appendChild(actionButton(I18N.t('btn.open'), 'secondary', () => {
-        const url = URL.createObjectURL(rec.file);
-        window.open(url, '_blank');
-        setTimeout(() => URL.revokeObjectURL(url), 60000);
-      }));
-      actions.appendChild(actionButton(I18N.t('btn.install'), 'secondary', () => {
-        const url = URL.createObjectURL(rec.file);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = rec.file.name;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 60000);
-      }));
-      if (navigator.canShare && navigator.canShare({ files: [rec.file] })) {
-        actions.appendChild(actionButton(I18N.t('btn.share'), 'secondary', async () => {
-          try { await navigator.share({ files: [rec.file], title: rec.name }); }
-          catch (e) { if (e.name !== 'AbortError') toast('Não foi possível compartilhar.'); }
-        }));
-      }
-    }
-    actions.appendChild(actionButton(I18N.t('btn.delete'), 'secondary danger', async () => {
-      if (!confirm('Excluir este documento de identidade? Esta ação não pode ser desfeita.')) return;
-      await deleteDoc(d.id);
-      toast('Documento de identidade excluído.');
-      renderVault();
-    }));
-    li.appendChild(actions);
-    return li;
-  }
-
-  function startIdentityCapture() {
-    if (!state.vaultKey) { toast('Desbloqueie o cofre antes.'); return; }
-    state.identity = { step: 'front', front: null, back: null };
-    startCamera();
-  }
-
-  function cancelIdentity() {
-    const id = state.identity;
-    if (id && id.front && !confirm('Descartar a captura do documento de identidade?')) return;
-    state.identity = null;
-    renderVault().catch(() => show('home'));
-  }
-
-  /** Confirma uma face (frente ou verso). Após o verso, monta a página e cifra. */
-  async function confirmIdentityFace(cur, warped) {
-    const id = state.identity;
-    const jpeg = await encodeJpeg(canvasFromRGBA(warped), 0.92);
-    const face = { jpeg, w: warped.w, h: warped.h, filter: cur.filter, shadows: cur.shadows };
-    state.current = null;
-    if (id.step === 'front') {
-      id.front = face;
-      id.step = 'back';
-      toast('Frente capturada. Agora capture o verso.');
-      startCamera();
-      return;
-    }
-    id.back = face;
-    await finishIdentity();
-  }
-
-  async function decodeFace(face) {
-    const bmp = await createImageBitmap(blobFromBytes(face.jpeg, 'image/jpeg'));
-    const c = document.createElement('canvas');
-    c.width = bmp.width;
-    c.height = bmp.height;
-    const ctx = c.getContext('2d');
-    ctx.drawImage(bmp, 0, 0);
-    if (bmp.close) bmp.close();
-    return { data: ctx.getImageData(0, 0, c.width, c.height).data, w: c.width, h: c.height };
-  }
-
-  /** Monta frente e verso em uma página, gera o PDF, cifra e guarda. Sem OCR e sem originais. */
-  async function finishIdentity() {
-    const id = state.identity;
-    try {
-      const fa = processPixels(await decodeFace(id.front), id.front.filter, id.front.shadows);
-      const fb = processPixels(await decodeFace(id.back), id.back.filter, id.back.shadows);
-      const sheet = Core.composeIdentitySheet(fa, fb);
-      const jpeg = await encodeJpeg(canvasFromRGBA(sheet), 0.9);
-      const pdf = Core.buildPdf([{ jpeg, w: sheet.w, h: sheet.h }]);
-      const now = Date.now();
-      const name = 'Documento de identidade ' + new Date(now).toLocaleDateString('pt-BR');
-      const payload = Identity.packPayload({ name, createdAt: now }, pdf);
-      const encrypted = await Identity.encrypt(crypto.subtle, state.vaultKey, payload);
-      await saveDoc({ id: uid(), kind: 'identity', createdAt: now, encrypted });
-      state.identity = null;
-      toast('Documento de identidade guardado com proteção.');
-      await renderVault();
-    } catch (e) {
-      state.identity = null;
-      toast('Não foi possível guardar o documento de identidade.');
-      renderVault().catch(() => show('home'));
-    }
-  }
-
   function discardSession() {
     if (!state.session.length) return;
     if (!confirm('Descartar as ' + state.session.length + ' página(s) desta digitalização?')) return;
@@ -1771,7 +1436,7 @@
     setupTapFocus();
     $('#btnCancelCamera').addEventListener('click', () => {
       stopCamera();
-      if (state.identity) cancelIdentity(); else showTrayOrHome();
+      showTrayOrHome();
     });
 
     document.querySelectorAll('#filterGroup .chip').forEach((b) => {
@@ -1832,7 +1497,6 @@
     });
 
     $('#ocrToggle').addEventListener('change', (e) => { $('#ocrLang').disabled = !e.target.checked; });
-    $('#btnVault').addEventListener('click', openVault);
     $('#btnSettings').addEventListener('click', openSettings);
     $('#btnSettingsBack').addEventListener('click', () => { show('home'); renderLibrary(); });
     $('#langSelect').addEventListener('change', (e) => applyLanguage(e.target.value));
@@ -1845,7 +1509,6 @@
     $('#btnViewerClose').addEventListener('click', closeViewer);
     $('#btnTourNext').addEventListener('click', tourNext);
     $('#btnTourPrev').addEventListener('click', tourPrev);
-    $('#btnProtection').addEventListener('click', changeProtection);
     $('#btnUndo').addEventListener('click', undoPage);
     $('#btnRotateL').addEventListener('click', () => rotateCurrent(-1));
     $('#btnRotateR').addEventListener('click', () => rotateCurrent(1));
@@ -1858,10 +1521,8 @@
     $('#termsCheck').addEventListener('change', (e) => { $('#btnTermsOk').disabled = !e.target.checked; });
     $('#btnTermsOk').addEventListener('click', acceptTerms);
     setupBackGesture();
-    $('#btnIdentityNew').addEventListener('click', startIdentityCapture);
-    $('#btnVaultLock').addEventListener('click', () => { lockVault(); toast('Cofre bloqueado.'); });
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) { stopCamera(); lockVault(); }
+      if (document.hidden) { stopCamera(); }
     });
     $('#searchInput').addEventListener('input', () => renderLibrary());
     $('#folderSelect').addEventListener('change', () => renderLibrary());
@@ -2001,7 +1662,7 @@
   function goBack() {
     if (!$('#review').hidden) { cancelReview(); return; }
     if (!$('#camera').hidden) { stopCamera(); showTrayOrHome(); return; }
-    if (!$('#settings').hidden || !$('#vault').hidden) { show('home'); renderLibrary(); }
+    if (!$('#settings').hidden) { show('home'); renderLibrary(); }
   }
 
   let edgeStart = null;
@@ -2059,6 +1720,19 @@
     });
   }
 
+  /** Remove, ao abrir o app, qualquer documento de identidade e a configuração do cofre gravados em versões anteriores. */
+  async function purgeSensitiveRecords() {
+    const docs = await listDocs();
+    for (const d of docs) if (d.kind === 'identity') await deleteDoc(d.id);
+    const db = await openDB();
+    await new Promise((res, rej) => {
+      const t = db.transaction('config', 'readwrite');
+      t.objectStore('config').delete('identity');
+      t.oncomplete = () => { db.close(); res(); };
+      t.onerror = () => { db.close(); rej(t.error); };
+    });
+  }
+
   async function purgeExpiredTrash() {
     const docs = await listDocs();
     for (const id of Core.expiredTrashIds(docs, Date.now(), 30)) await deleteDoc(id);
@@ -2090,12 +1764,6 @@
     for (const d of docs) {
       n++;
       const prefix = String(n).padStart(3, '0');
-      if (d.kind === 'identity') {
-        const name = prefix + ' - identidade.bin';
-        files.push({ name, data: new Uint8Array(d.encrypted) });
-        meta.push({ tipo: 'identidade (cifrado)', arquivo: name, criado: new Date(d.createdAt).toISOString() });
-        continue;
-      }
       const safe = String(d.name || 'documento').replace(/[\\/:*?"<>|]+/g, '_');
       const name = prefix + ' - ' + safe + '.pdf';
       files.push({ name, data: new Uint8Array(await d.pdf.arrayBuffer()) });
@@ -2127,8 +1795,6 @@
     });
     Object.keys(localStorage).filter((k) => k.startsWith('azure-scanner.')).forEach((k) => localStorage.removeItem(k));
     state.session = [];
-    state.vaultKey = null;
-    state.identity = null;
     clearThumbs();
     toast(I18N.t('settings.wiped'));
     show('home');
@@ -2150,7 +1816,6 @@
     renderOcrPanel();
     if (!$('#home').hidden) renderLibrary();
     if (!$('#tray').hidden) renderTray();
-    if (!$('#vault').hidden) renderVault();
   }
 
   async function updateModelsTotal() {
@@ -2174,7 +1839,6 @@
     renderCapabilities();
     fillLangSelect();
     updateModelsTotal();
-    updateProtectionLabel();
     loadQualitySettings();
     renderTrash();
   }
@@ -2201,6 +1865,7 @@
     registerSW();
     setupUpdates();
     showSplash();
+    purgeSensitiveRecords().catch(() => {});
     purgeExpiredTrash().catch(() => {});
     if (!termsAccepted()) setTimeout(openTerms, 1300);
     else if (localStorage.getItem('azure-scanner.tourSeen') !== '1') setTimeout(openTour, 1300);
