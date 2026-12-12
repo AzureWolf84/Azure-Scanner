@@ -1,5 +1,45 @@
 # Histórico de versões
 
+## 1.27.0
+- Desempenho: equilíbrio de branco por histograma (cerca de 2,5x mais rápido) e remoção de pontos sem ordenação completa.
+
+## 1.26.1
+- Tradução: mensagens de erro claras, separando motor ausente (pasta vendor) de falha de conexão com o Hugging Face.
+
+## 1.26.0
+- Carimbos e assinatura inseridos podem ser arrastados na página; assinatura vira um item único.
+
+## 1.25.0
+- Configurações mostram quanto os documentos ocupam e o total usado pelo app.
+
+## 1.24.0
+- Varredura final: removidas funções e textos sem uso.
+
+## 1.23.0
+- Imprimir documentos da biblioteca: novos documentos guardam as imagens tratadas; documentos antigos usam o visualizador.
+
+## 1.22.0
+- Frente e verso: junta duas páginas da bandeja numa única folha, uma em cima da outra.
+
+## 1.21.0
+- Carimbos de texto nas anotações (ex.: APROVADO, RECEBIDO), com cor e posição centralizada.
+
+## 1.20.0
+- Assinatura reutilizável: desenhe, salve no aparelho e insira em qualquer página, no canto inferior direito.
+
+## 1.19.0
+- Anotação à mão livre em cada página (cores, desfazer e limpar), incluída no PDF e na impressão.
+
+## 1.18.0
+- Retomada da digitalização: as páginas em andamento são gravadas a cada mudança e podem ser recuperadas se o app fechar.
+
+## 1.17.0
+- Opção Imprimir depois de salvar: imprime as páginas tratadas por uma página oculta de impressão.
+
+## 1.16.0
+- Senha opcional por documento ao salvar o PDF, com criptografia AES-256 (PDF 2.0).
+- Permissões do PDF liberadas; a senha é a única barreira de abertura.
+
 ## 1.15.0
 - Etapa 4 (3 de 3, parte 1): marca d\'água nas páginas do PDF, configurável em Configurações.
 

@@ -93,6 +93,8 @@
         <button id="btnExport" class="secondary" type="button" data-i18n="settings.export">Exportar meus dados (ZIP)</button>
         <button id="btnWipe" class="secondary danger" type="button" data-i18n="settings.wipe">Apagar todos os meus dados</button>
       </div>
+      <h2 data-i18n="settings.storage">Armazenamento</h2>
+      <p id="storageInfo" class="hint"></p>
       <h2 data-i18n="settings.about">Sobre</h2>
       <p class="hint"><span data-i18n="settings.version">Versão</span>: <strong id="appVersion"></strong> · <span id="appBuild"></span></p>
       <div class="actions">
@@ -199,6 +201,33 @@
   </main>
 
   <!-- Diálogo de salvamento -->
+  <div id="annotDialog" class="dialog" hidden role="dialog" aria-modal="true" aria-labelledby="annotTitle">
+    <div class="dialog-card">
+      <h2 id="annotTitle" data-i18n="annot.title">Anotar página</h2>
+      <div class="annot-stage"><canvas id="annotCanvas" aria-label="Área de anotação"></canvas></div>
+      <div class="annot-tools">
+        <label class="field"><span data-i18n="annot.color">Cor</span>
+          <select id="annotColor">
+            <option value="#d63c3c" data-i18n="annot.red">Vermelho</option>
+            <option value="#1f3f8f" data-i18n="annot.blue">Azul</option>
+            <option value="#111111" data-i18n="annot.black">Preto</option>
+          </select>
+        </label>
+        <button id="annotUndo" class="secondary small" type="button" data-i18n="annot.undo">Desfazer</button>
+        <button id="annotClear" class="secondary small" type="button" data-i18n="annot.clear">Limpar</button>
+        <button id="annotSaveSig" class="secondary small" type="button" data-i18n="annot.saveSig">Salvar como assinatura</button>
+        <button id="annotInsertSig" class="secondary small" type="button" data-i18n="annot.insertSig">Inserir assinatura</button>
+        <label class="field"><span data-i18n="annot.stampText">Texto do carimbo</span>
+          <input id="annotStampText" type="text" maxlength="24" autocomplete="off" placeholder="APROVADO">
+        </label>
+        <button id="annotStamp" class="secondary small" type="button" data-i18n="annot.stamp">Inserir carimbo</button>
+      </div>
+      <div class="actions">
+        <button id="annotDone" class="primary" type="button" data-i18n="annot.done">Concluir</button>
+        <button id="annotCancel" class="ghost" type="button" data-i18n="btn.cancel">Cancelar</button>
+      </div>
+    </div>
+  </div>
   <div id="saveDialog" class="dialog" hidden role="dialog" aria-modal="true" aria-labelledby="saveTitle">
     <div class="dialog-card">
       <h2 id="saveTitle" data-i18n="save.title">Salvar PDF</h2>
@@ -224,6 +253,14 @@
           <option value="impressao" data-i18n="profile.print">Impressão (máxima)</option>
         </select>
       </label>
+      <fieldset class="field">
+        <legend data-i18n="save.protect">Proteção por senha (AES-256)</legend>
+        <label class="radio"><input id="protectToggle" type="checkbox"> <span data-i18n="save.protectToggle">Proteger o PDF com senha</span></label>
+        <label class="field"><span data-i18n="save.password">Senha (mínimo 4 caracteres)</span>
+          <input id="pdfPassword" type="password" maxlength="64" autocomplete="new-password" disabled>
+        </label>
+      </fieldset>
+      <label class="radio"><input id="printToggle" type="checkbox"> <span data-i18n="save.print">Imprimir depois de salvar</span></label>
       <fieldset class="field">
         <legend data-i18n="save.format">Formato</legend>
         <label class="radio"><input type="radio" name="mode" value="multi" checked> <span data-i18n="save.multi">Várias páginas em um único PDF</span></label>
@@ -281,6 +318,7 @@
 
   <script src="version.js"></script>
   <script src="core.js"></script>
+  <script src="crypt.js"></script>
   <script src="i18n.js"></script>
   <script src="ocr.js"></script>
   <script src="translate.js"></script>

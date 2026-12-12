@@ -106,24 +106,6 @@
   const getDoc = (id) => dbRun('readonly', (s) => s.get(id));
 
   /** Configuração do cofre de identidade (ID da credencial e salt PRF; nunca a chave). */
-  function getConfig() {
-    return openDB().then((db) => new Promise((res, rej) => {
-      const t = db.transaction('config', 'readonly');
-      const req = t.objectStore('config').get('identity');
-      t.oncomplete = () => { db.close(); res(req.result || null); };
-      t.onerror = () => { db.close(); rej(t.error); };
-    }));
-  }
-
-  function putConfig(cfg) {
-    return openDB().then((db) => new Promise((res, rej) => {
-      const t = db.transaction('config', 'readwrite');
-      t.objectStore('config').put(Object.assign({}, cfg, { key: 'identity' }));
-      t.oncomplete = () => { db.close(); res(); };
-      t.onerror = () => { db.close(); rej(t.error); };
-    }));
-  }
-
   /* ---------- Biblioteca ---------- */
   function docFolder(d) { return cleanText(d.folder, 40); }
   function docTags(d) { return Array.isArray(d.tags) ? d.tags : []; }
@@ -248,6 +230,7 @@
     actions.appendChild(actionButton(I18N.t('btn.view'), 'secondary', () => openViewer(d)));
     actions.appendChild(actionButton(I18N.t('btn.open'), 'secondary', () => openDocument(d)));
     actions.appendChild(actionButton(I18N.t('btn.install'), 'secondary', () => downloadDocument(d)));
+    actions.appendChild(actionButton(I18N.t('btn.print'), 'secondary', () => printDocument(d)));
     if (d.ocrText) actions.appendChild(actionButton(I18N.t('btn.copyText'), 'secondary', () => copyText(d)));
     if (navigator.canShare) actions.appendChild(actionButton(I18N.t('btn.share'), 'secondary', () => shareDocument(d)));
     actions.appendChild(actionButton(I18N.t('btn.rename'), 'secondary', () => renameDocument(d)));
@@ -317,6 +300,15 @@
 
   function pdfFile(d) {
     return new File([d.pdf], d.name.replace(/[\\/:*?"<>|]+/g, '_') + '.pdf', { type: 'application/pdf' });
+  }
+
+  /** Imprime um documento da biblioteca pelas imagens tratadas guardadas. Documentos antigos não as têm. */
+  function printDocument(d) {
+    if (d.images && d.images.length) {
+      printPages(d.images.map((jpeg) => ({ jpeg }))).catch(() => toast('Não foi possível imprimir neste aparelho.'));
+      return;
+    }
+    toast(I18N.t('doc.printOld'));
   }
 
   function openDocument(d) {
@@ -744,27 +736,6 @@
   }
 
   /* ---------- Detecção e revisão ---------- */
-  function detect(img) {
-    const list = Core.detectQuads(img.data, img.w, img.h);
-    if (list.length) return { quad: list[0], auto: true, candidates: list };
-    const maxSide = 400;
-    const k = Math.min(1, maxSide / Math.max(img.w, img.h));
-    const sw = Math.max(2, Math.round(img.w * k));
-    const sh = Math.max(2, Math.round(img.h * k));
-    const small = document.createElement('canvas');
-    small.width = sw;
-    small.height = sh;
-    const sctx = small.getContext('2d');
-    sctx.drawImage(canvasFromRGBA(img), 0, 0, sw, sh);
-    const px = sctx.getImageData(0, 0, sw, sh).data;
-    const corners = Core.detectCorners(Core.toGray(px, sw, sh), sw, sh);
-    if (corners) {
-      const f = 1 / k;
-      return { quad: corners.map((p) => [p[0] * f, p[1] * f]), auto: true };
-    }
-    return { quad: Core.defaultCorners(img.w, img.h), auto: false };
-  }
-
   /** Pipeline de uma página: borracha (opcional) e depois filtro. Retorna imagem RGBA. */
   function processPixels(img, filter, shadows, restore, tone) {
     let cur = img;
@@ -1032,6 +1003,7 @@
           tone: cur.tone,
           rendered: null
         });
+        persistDraft();
       }
       state.defaults = { filter: cur.filter, shadows: cur.shadows, restore: !!cur.restore, book: !!cur.book };
       state.current = null;
@@ -1054,12 +1026,183 @@
     showTrayOrHome();
   }
 
+  /* ---------- Anotação à mão livre (Etapa 4, subetapa 4.1) ---------- */
+  let annot = null; // {page, strokes, current, bmp}
+  const ANNOT_WIDTH = 0.006; // espessura relativa à largura da página
+
+  /** Desenha os traços (coordenadas relativas à página) sobre um canvas. Usado no preview e no PDF. */
+  function drawStrokes(canvas, strokes) {
+    const ctx = canvas.getContext('2d');
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const s of strokes) {
+      if (Core.isStamp(s)) { drawStamp(ctx, canvas, s); continue; }
+      if (s.sigItem) { drawStrokes(canvas, Core.placeSignature(s, s.x, s.y, s.w)); continue; }
+      if (!s.points.length) continue;
+      ctx.strokeStyle = s.color;
+      ctx.lineWidth = Math.max(1, s.width * canvas.width);
+      ctx.beginPath();
+      s.points.forEach((q, k) => {
+        const x = q[0] * canvas.width, y = q[1] * canvas.height;
+        if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      if (s.points.length === 1) ctx.lineTo(s.points[0][0] * canvas.width + 0.01, s.points[0][1] * canvas.height);
+      ctx.stroke();
+    }
+  }
+
+  /** Carimbo: texto em negrito dentro de um retângulo da mesma cor. */
+  function drawStamp(ctx, canvas, s) {
+    const fontPx = Math.max(10, s.size * canvas.width);
+    const x = s.x * canvas.width, y = s.y * canvas.height;
+    ctx.font = 'bold ' + fontPx + 'px sans-serif';
+    ctx.textBaseline = 'top';
+    const tw = ctx.measureText(s.text).width;
+    const pad = fontPx * 0.25;
+    ctx.lineWidth = Math.max(2, fontPx * 0.09);
+    ctx.strokeStyle = s.color;
+    ctx.fillStyle = s.color;
+    ctx.strokeRect(x - pad, y - pad, tw + pad * 2, fontPx + pad * 2);
+    ctx.fillText(s.text, x, y);
+  }
+
+  function drawAnnot() {
+    if (!annot || !annot.bmp) return;
+    const cv = $('#annotCanvas');
+    const ctx = cv.getContext('2d');
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    ctx.drawImage(annot.bmp, 0, 0, cv.width, cv.height);
+    drawStrokes(cv, annot.strokes);
+  }
+
+  function openAnnotate(page) {
+    annot = {
+      page,
+      strokes: (page.strokes || []).map((s) => ({ color: s.color, width: s.width, points: s.points.map((q) => q.slice()) })),
+      current: null,
+      bmp: null
+    };
+    $('#annotDialog').hidden = false;
+    createImageBitmap(blobFromBytes(page.orig.jpeg, 'image/jpeg')).then((bmp) => {
+      if (!annot) return;
+      annot.bmp = bmp;
+      const cv = $('#annotCanvas');
+      const maxW = Math.min(560, window.innerWidth - 64);
+      cv.width = Math.round(maxW);
+      cv.height = Math.round(bmp.height * maxW / bmp.width);
+      drawAnnot();
+    });
+  }
+
+  function closeAnnotate(save) {
+    if (annot && save) {
+      annot.page.strokes = annot.strokes;
+      annot.page.rendered = null; // a página será refeita com as anotações
+      persistDraft();
+      renderTray();
+    }
+    if (annot && annot.bmp && annot.bmp.close) annot.bmp.close();
+    annot = null;
+    $('#annotDialog').hidden = true;
+  }
+
+  /** Assinatura guardada no aparelho (só traços; nenhum dado pessoal além do próprio desenho). */
+  function getSignature() {
+    try {
+      const raw = localStorage.getItem('azure-scanner.signature');
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function annotPoint(e) {
+    const r = $('#annotCanvas').getBoundingClientRect();
+    return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
+  }
+
+  /* ---------- Retomada da digitalização (Etapa 4, subetapa 4) ---------- */
+  /* As páginas da sessão são gravadas a cada mudança (config 'draftSession'). Se o navegador fechar no meio,
+     o app oferece recuperá-las na próxima abertura. Gravações são enfileiradas para não se atropelarem. */
+  let draftChain = Promise.resolve();
+
+  function storeDraft(records) {
+    return openDB().then((db) => new Promise((res, rej) => {
+      const t = db.transaction('config', 'readwrite');
+      const st = t.objectStore('config');
+      if (records.length) st.put(records, 'draftSession');
+      else st.delete('draftSession');
+      t.oncomplete = () => { db.close(); res(); };
+      t.onerror = () => { db.close(); rej(t.error); };
+    }));
+  }
+
+  /** Grava um retrato da sessão agora; a escrita acontece em seguida, na fila. */
+  function persistDraft() {
+    state.draftTouched = true;
+    const snapshot = Core.draftRecords(state.session);
+    draftChain = draftChain.then(() => storeDraft(snapshot)).catch(() => {});
+  }
+
+  function clearDraft() {
+    draftChain = draftChain.then(() => storeDraft([])).catch(() => {});
+  }
+
+  function readDraft() {
+    return openDB().then((db) => new Promise((res, rej) => {
+      const t = db.transaction('config', 'readonly');
+      const req = t.objectStore('config').get('draftSession');
+      req.onsuccess = () => { db.close(); res(req.result || []); };
+      req.onerror = () => { db.close(); rej(req.error); };
+    }));
+  }
+
+  /** Oferece recuperar a digitalização interrompida, depois que termo e tour estiverem fechados. */
+  async function offerDraftRestore(tries = 0) {
+    if (state.session.length) return;
+    if (!termsAccepted() || !$('#tourDialog').hidden) {
+      if (tries < 5) setTimeout(() => offerDraftRestore(tries + 1).catch(() => {}), 3000);
+      return;
+    }
+    const recs = await readDraft();
+    if (!recs.length) return;
+    if (!confirm('Há ' + recs.length + ' página(s) de uma digitalização que não foi concluída. Recuperar?')) {
+      clearDraft();
+      return;
+    }
+    for (const r of recs) {
+      const bmp = await createImageBitmap(blobFromBytes(r.jpeg, 'image/jpeg'));
+      const thumbCanvas = document.createElement('canvas');
+      const tw = 160, th = Math.max(2, Math.round(r.h * tw / r.w));
+      thumbCanvas.width = tw;
+      thumbCanvas.height = th;
+      thumbCanvas.getContext('2d').drawImage(bmp, 0, 0, tw, th);
+      bmp.close && bmp.close();
+      const thumbUrl = URL.createObjectURL(blobFromBytes(await encodeJpeg(thumbCanvas, 0.8), 'image/jpeg'));
+      state.session.push({
+        orig: { jpeg: r.jpeg, w: r.w, h: r.h },
+        thumbUrl,
+        filter: r.filter,
+        shadows: r.shadows,
+        restore: r.restore,
+        tone: r.tone,
+        strokes: r.strokes || [],
+        rendered: null
+      });
+    }
+    show('tray');
+    renderTray();
+    toast('Digitalização recuperada.');
+  }
+
   /* ---------- Sessão de páginas ---------- */
   function clearThumbs() {
     state.session.forEach((p) => { if (p.thumbUrl) URL.revokeObjectURL(p.thumbUrl); });
   }
 
   function renderTray() {
+    // a bandeja vazia na abertura não apaga um rascunho que ainda não foi respondido
+    if (state.session.length || state.draftTouched) persistDraft();
     const list = $('#pageList');
     list.textContent = '';
     state.session.forEach((p, i) => {
@@ -1124,6 +1267,20 @@
 
       controls.append(sel, sh, rs, up, down, del);
       body.append(title, controls);
+      const annBtn = document.createElement('button');
+      annBtn.type = 'button';
+      annBtn.className = 'secondary small';
+      annBtn.textContent = I18N.t('page.annotate');
+      annBtn.addEventListener('click', () => openAnnotate(p));
+      body.appendChild(annBtn);
+      if (i < state.session.length - 1) {
+        const mergeBtn = document.createElement('button');
+        mergeBtn.type = 'button';
+        mergeBtn.className = 'secondary small';
+        mergeBtn.textContent = I18N.t('page.merge');
+        mergeBtn.addEventListener('click', () => mergeWithNext(i));
+        body.appendChild(mergeBtn);
+      }
       li.append(handle, img, body);
       list.appendChild(li);
     });
@@ -1165,6 +1322,58 @@
     });
   }
 
+  /** Frente e verso: junta a página i com a seguinte, uma em cima da outra, numa única folha. */
+  async function mergeWithNext(i) {
+    const first = state.session[i], second = state.session[i + 1];
+    if (!first || !second) return;
+    try {
+      const rgbaOf = async (p) => {
+        const bmp = await createImageBitmap(blobFromBytes(p.orig.jpeg, 'image/jpeg'));
+        const cv = document.createElement('canvas');
+        cv.width = bmp.width;
+        cv.height = bmp.height;
+        cv.getContext('2d').drawImage(bmp, 0, 0);
+        if (bmp.close) bmp.close();
+        return { data: cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data, w: cv.width, h: cv.height };
+      };
+      const stacked = Core.stackImages(await rgbaOf(first), await rgbaOf(second), Math.round(Math.max(first.orig.w, second.orig.w) * 0.02));
+      // limita o lado maior para não ficar pesado demais na memória
+      let canvas = canvasFromRGBA(stacked);
+      const big = Math.max(stacked.w, stacked.h);
+      if (big > 4000) {
+        const k = 4000 / big;
+        const small = document.createElement('canvas');
+        small.width = Math.round(stacked.w * k);
+        small.height = Math.round(stacked.h * k);
+        small.getContext('2d').drawImage(canvas, 0, 0, small.width, small.height);
+        canvas = small;
+      }
+      const jpeg = await encodeJpeg(canvas, 0.92);
+      const thumbCanvas = document.createElement('canvas');
+      const tw = 160, th = Math.max(2, Math.round(canvas.height * tw / canvas.width));
+      thumbCanvas.width = tw;
+      thumbCanvas.height = th;
+      thumbCanvas.getContext('2d').drawImage(canvas, 0, 0, tw, th);
+      const thumbUrl = URL.createObjectURL(blobFromBytes(await encodeJpeg(thumbCanvas, 0.8), 'image/jpeg'));
+      [first, second].forEach((p) => { if (p.thumbUrl) URL.revokeObjectURL(p.thumbUrl); });
+      state.session.splice(i, 2, {
+        orig: { jpeg, w: canvas.width, h: canvas.height },
+        thumbUrl,
+        filter: first.filter,
+        shadows: first.shadows,
+        restore: first.restore,
+        tone: first.tone,
+        strokes: [],
+        rendered: null
+      });
+      persistDraft();
+      renderTray();
+      toast(I18N.t('page.merged'));
+    } catch (e) {
+      toast('Não foi possível juntar as páginas.');
+    }
+  }
+
   function movePage(i, delta) {
     const j = i + delta;
     if (j < 0 || j >= state.session.length) return;
@@ -1202,6 +1411,7 @@
     const pixels = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
     const out = await Heavy.run('processPage', [pixels, c.width, c.height, { filter: page.filter, shadows: page.shadows, restore: page.restore, tone: page.tone, sharpen: sharpenAmount() }]);
     let canvas = canvasFromRGBA(out);
+    if (page.strokes && page.strokes.length) drawStrokes(canvas, page.strokes);
     const big = Math.max(out.w, out.h);
     if (big > prof.maxSide) {
       const k = prof.maxSide / big;
@@ -1233,6 +1443,10 @@
     if (!state.session.length) return;
     $('#docName').value = stamp(new Date());
     $('#docFolder').value = '';
+    $('#protectToggle').checked = false;
+    $('#pdfPassword').value = '';
+    $('#pdfPassword').disabled = true;
+    $('#printToggle').checked = false;
     document.querySelector('input[name="mode"][value="multi"]').checked = true;
     $('#saveDialog').hidden = false;
     $('#docName').focus();
@@ -1241,8 +1455,48 @@
 
   function closeSaveDialog() { $('#saveDialog').hidden = true; }
 
+  /** Imprime as páginas tratadas por uma página oculta de impressão (imagens, sem o texto reconhecido). */
+  function printPages(rendered) {
+    const urls = rendered.map((r) => URL.createObjectURL(blobFromBytes(r.jpeg, 'image/jpeg')));
+    const frame = document.createElement('iframe');
+    frame.setAttribute('aria-hidden', 'true');
+    frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+    let done = false;
+    const cleanup = () => {
+      if (done) return;
+      done = true;
+      urls.forEach((u) => URL.revokeObjectURL(u));
+      frame.remove();
+    };
+    frame.onload = async () => {
+      try {
+        const imgs = [...frame.contentDocument.images];
+        await Promise.all(imgs.map((im) => im.complete ? null : new Promise((res) => { im.onload = im.onerror = res; })));
+        frame.contentWindow.onafterprint = cleanup;
+        frame.contentWindow.focus();
+        frame.contentWindow.print();
+        setTimeout(cleanup, 120000);
+      } catch (e) {
+        cleanup();
+        toast('Não foi possível imprimir neste aparelho.');
+      }
+    };
+    frame.srcdoc = Core.printHtml(urls);
+    document.body.appendChild(frame);
+    return Promise.resolve();
+  }
+
+  /** PDF comum ou protegido por senha (AES-256), conforme a escolha no diálogo de salvamento. */
+  function makePdf(pages, password) {
+    if (!password) return Promise.resolve(Core.buildPdf(pages));
+    return window.PdfCrypt.encryptPdf(Core.pdfLayout(pages), password);
+  }
+
   async function savePdf() {
     if (!state.session.length) { toast('Nenhuma página para salvar.'); return; }
+    const protect = $('#protectToggle').checked;
+    const password = protect ? $('#pdfPassword').value : '';
+    if (protect && password.length < 4) { toast('A senha precisa ter pelo menos 4 caracteres.'); return; }
     const btn = $('#btnSaveConfirm');
     btn.disabled = true;
     try {
@@ -1261,22 +1515,25 @@
       if (mode === 'multi') {
         const wm = getWatermark();
         const pages = rendered.map((r, i) => ({ jpeg: r.jpeg, w: r.w, h: r.h, words: ocr ? ocr.pages[i].words : undefined, watermark: wm || undefined }));
-        docs.push({ id: uid(), name: base, createdAt: now, pageCount: rendered.length, folder, tags: [], thumb: thumbs[0],
+        docs.push({ id: uid(), name: base, createdAt: now, pageCount: rendered.length, folder, tags: [], thumb: thumbs[0], images: rendered.map((r) => r.jpeg),
           ocrText: ocr ? joinPageTexts(ocr.pages.map((p) => p.text)) : '',
           ocrLang: ocr ? ocr.lang : '',
-          pdf: blobFromBytes(Core.buildPdf(pages), 'application/pdf') });
+          pdf: blobFromBytes(await makePdf(pages, password), 'application/pdf') });
       } else {
-        rendered.forEach((r, i) => {
+        for (let i = 0; i < rendered.length; i++) {
+          const r = rendered[i];
           const name = rendered.length > 1 ? base + ' - ' + (i + 1) : base;
           const page = { jpeg: r.jpeg, w: r.w, h: r.h, words: ocr ? ocr.pages[i].words : undefined, watermark: getWatermark() || undefined };
-          docs.push({ id: uid(), name, createdAt: now + i, pageCount: 1, folder, tags: [], thumb: thumbs[i],
+          docs.push({ id: uid(), name, createdAt: now + i, pageCount: 1, folder, tags: [], thumb: thumbs[i], images: [r.jpeg],
             ocrText: ocr ? ocr.pages[i].text : '', ocrLang: ocr ? ocr.lang : '',
-            pdf: blobFromBytes(Core.buildPdf([page]), 'application/pdf') });
-        });
+            pdf: blobFromBytes(await makePdf([page], password), 'application/pdf') });
+        }
       }
       for (const d of docs) await saveDoc(d);
       clearThumbs();
       state.session = [];
+      clearDraft();
+      if ($('#printToggle').checked) printPages(rendered).catch(() => toast('Não foi possível imprimir neste aparelho.'));
       closeSaveDialog();
       let msg = docs.length === 1 ? 'PDF salvo na biblioteca.' : docs.length + ' PDFs salvos na biblioteca.';
       if (ocr && ocr.failed) {
@@ -1600,6 +1857,7 @@
     if (!confirm('Descartar as ' + state.session.length + ' página(s) desta digitalização?')) return;
     clearThumbs();
     state.session = [];
+    clearDraft();
     toast('Digitalização descartada.');
     show('home');
     renderLibrary();
@@ -1665,6 +1923,74 @@
     $('#btnAddPage').addEventListener('click', () => startCamera());
     $('#btnGenerate').addEventListener('click', openSaveDialog);
     $('#btnDiscard').addEventListener('click', discardSession);
+    $('#annotCancel').addEventListener('click', () => closeAnnotate(false));
+    $('#annotDone').addEventListener('click', () => closeAnnotate(true));
+    $('#annotUndo').addEventListener('click', () => { if (annot) { annot.strokes.pop(); drawAnnot(); } });
+    $('#annotClear').addEventListener('click', () => { if (annot) { annot.strokes = []; drawAnnot(); } });
+    $('#annotSaveSig').addEventListener('click', () => {
+      if (!annot) return;
+      const sig = Core.signatureFromStrokes(annot.strokes);
+      if (!sig) { toast(I18N.t('annot.sigEmpty')); return; }
+      localStorage.setItem('azure-scanner.signature', JSON.stringify(sig));
+      annot.strokes = [];
+      drawAnnot();
+      toast(I18N.t('annot.sigSaved'));
+    });
+    $('#annotStamp').addEventListener('click', () => {
+      if (!annot) return;
+      const stamp = Core.makeStamp($('#annotStampText').value, $('#annotColor').value, 0.5, 0.5);
+      if (!stamp) { toast(I18N.t('annot.stampEmpty')); return; }
+      annot.strokes.push(stamp);
+      $('#annotStampText').value = '';
+      drawAnnot();
+    });
+    $('#annotInsertSig').addEventListener('click', () => {
+      if (!annot) return;
+      const sig = getSignature();
+      if (!sig) { toast(I18N.t('annot.noSig')); return; }
+      // canto inferior direito: 30% da largura da página, com margem
+      const targetW = 0.3;
+      const x0 = 0.95 - targetW, y0 = 0.9 - sig.bh * (targetW / sig.bw);
+      annot.strokes.push(Core.makeSignatureItem(sig, Math.max(0.02, x0), Math.max(0.02, y0), targetW));
+      drawAnnot();
+    });
+    const cvA = $('#annotCanvas');
+    cvA.addEventListener('pointerdown', (e) => {
+      if (!annot) return;
+      e.preventDefault();
+      cvA.setPointerCapture(e.pointerId);
+      const p = annotPoint(e);
+      // toque sobre carimbo ou assinatura: arrasta o item; senão, começa um traço
+      const hit = Core.hitItem(annot.strokes, p[0], p[1]);
+      if (hit >= 0) {
+        annot.drag = { idx: hit, last: p };
+        return;
+      }
+      annot.current = { color: $('#annotColor').value, width: ANNOT_WIDTH, points: [p] };
+      annot.strokes.push(annot.current);
+      drawAnnot();
+    });
+    cvA.addEventListener('pointermove', (e) => {
+      if (!annot) return;
+      if (annot.drag) {
+        const p = annotPoint(e);
+        const d = annot.drag;
+        annot.strokes[d.idx] = Core.translateItem(annot.strokes[d.idx], p[0] - d.last[0], p[1] - d.last[1]);
+        d.last = p;
+        drawAnnot();
+        return;
+      }
+      if (!annot.current) return;
+      annot.current.points.push(annotPoint(e));
+      drawAnnot();
+    });
+    const endA = () => { if (annot) { annot.current = null; annot.drag = null; } };
+    cvA.addEventListener('pointerup', endA);
+    cvA.addEventListener('pointercancel', endA);
+    $('#protectToggle').addEventListener('change', (e) => {
+      $('#pdfPassword').disabled = !e.target.checked;
+      if (e.target.checked) $('#pdfPassword').focus();
+    });
     $('#btnSaveConfirm').addEventListener('click', savePdf);
     $('#btnSaveCancel').addEventListener('click', closeSaveDialog);
 
@@ -2013,11 +2339,23 @@
     }
   }
 
+  /** Mostra quanto os documentos ocupam e o total usado pelo app no armazenamento do aparelho. */
+  async function renderStorageInfo() {
+    const docs = await listDocs();
+    let text = I18N.t('storage.docs', { n: docs.length, size: Core.formatBytes(Core.sumDocumentBytes(docs)) });
+    if (navigator.storage && navigator.storage.estimate) {
+      const est = await navigator.storage.estimate();
+      text += ' · ' + I18N.t('storage.total', { used: Core.formatBytes(est.usage || 0), quota: Core.formatBytes(est.quota || 0) });
+    }
+    $('#storageInfo').textContent = text;
+  }
+
   async function openSettings() {
     show('settings');
     $('#appVersion').textContent = APP_INFO.version;
     $('#appBuild').textContent = APP_INFO.build;
     renderChangelog();
+    renderStorageInfo().catch(() => { $('#storageInfo').textContent = ''; });
     renderCapabilities();
     fillLangSelect();
     updateModelsTotal();
@@ -2052,6 +2390,7 @@
     if (!termsAccepted()) setTimeout(openTerms, 1300);
     else if (localStorage.getItem('azure-scanner.tourSeen') !== '1') setTimeout(openTour, 1300);
     requestPersistence();
+    setTimeout(() => offerDraftRestore().catch(() => {}), 2000);
     show('home');
     renderLibrary().catch(() => toast('Não foi possível abrir a biblioteca.'));
     renderOcrPanel();

@@ -87,6 +87,8 @@ def write_bundle(path, version):
             sys.exit(f'ERRO: {src} contém "</script" e não pode ser embutido')
         return '<script>\n' + code + '\n</script>'
 
+    # marcador do modo HTML único: inserido no <body> do modelo, antes de qualquer código embutido
+    html = html.replace('<body>', '<body>\n<script>window.AZURE_BUNDLE = true;</script>', 1)
     html = re.sub(r'<script src="([^"]+)"></script>', inline, html)
 
     import base64
@@ -95,12 +97,13 @@ def write_bundle(path, version):
         return f'data:{mime};base64,' + base64.b64encode(raw).decode('ascii')
     html = html.replace("url('background.jpg')", f"url('{data_uri('background.jpg', 'image/jpeg')}')")
     html = html.replace('src="icon-192.png"', f'src="{data_uri("icon-192.png", "image/png")}"')
-    html = html.replace('<body>', '<body>\n<script>window.AZURE_BUNDLE = true;</script>', 1)
     # worker embutido como texto: core + worker, sem importScripts (no HTML único não há arquivos externos)
     worker_src = read('worker.js').replace("importScripts('./core.js');", '')
     worker_text = read('core.js') + '\n' + worker_src
     assert '</script' not in worker_text.lower(), 'worker contém </script'
-    html = html.replace('</body>', '<script type="text/plain" id="azure-worker-src">\n' + worker_text + '\n</script>\n</body>', 1)
+    # o último </body> é o real: </body> dentro de código JavaScript nunca é o fechamento do documento
+    pos = html.rfind('</body>')
+    html = html[:pos] + '<script type="text/plain" id="azure-worker-src">\n' + worker_text + '\n</script>\n' + html[pos:]
     html = html.replace('<title>Azure Scanner</title>', f'<title>Azure Scanner {version}</title>', 1)
     if re.search(r'<(script|link)[^>]+(src|href)="(?!https?:)[^"]+"', html):
         sys.exit('ERRO: o HTML único ainda referencia arquivos externos')

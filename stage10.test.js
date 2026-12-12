@@ -72,7 +72,7 @@ function ok(c, m) { if (c) passes++; else { fails++; console.log('FALHA:', m); }
   const eocd = z.length - 22;
   ok(dv.getUint32(eocd, true) === 0x06054b50, 'fim do diretório central no final');
   ok(dv.getUint16(eocd + 8, true) === 2, 'duas entradas no diretório');
-  fs.writeFileSync('/tmp/qa/teste.zip', Buffer.from(z));
+  fs.writeFileSync(require('path').join(require('os').tmpdir(), 'teste.zip'), Buffer.from(z));
 }
 
 console.log(`Testes da Etapa 10 (margens, pele, PDF, lixeira, ZIP): ${passes} aprovados, ${fails} falhas`);

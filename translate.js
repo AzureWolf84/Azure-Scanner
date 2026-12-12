@@ -50,7 +50,12 @@
     const blobs = [];
     let received = 0;
     for (const f of info.files) {
-      const res = await fetchFn(info.base + f);
+      let res;
+      try {
+        res = await fetchFn(info.base + f);
+      } catch (e) {
+        throw new Error('Sem conexão com o Hugging Face. Verifique a internet e tente de novo.');
+      }
       if (!res.ok) throw new Error('Download falhou em ' + f + ' (HTTP ' + res.status + ')');
       const blob = await res.blob();
       blobs.push({ f, blob });
@@ -107,7 +112,7 @@
       s.src = Translator.VENDOR_SCRIPT;
       s.onload = () => (root.transformers ? resolve(root.transformers)
         : reject(new Error('Motor de tradução carregado, mas indisponível')));
-      s.onerror = () => reject(new Error('Motor de tradução não encontrado. Execute fetch-vendor.sh.'));
+      s.onerror = () => reject(new Error('O motor de tradução não está instalado neste app (pasta vendor ausente). No computador de geração, execute fetch-vendor.sh e publique a pasta vendor junto com o app.'));
       doc.head.appendChild(s);
     });
   };
@@ -117,7 +122,7 @@
   Translator.pipeline = async (pair, lib) => {
     if (pipelines[pair]) return pipelines[pair];
     const T = lib || root.transformers;
-    if (!T) throw new Error('Motor de tradução não encontrado. Execute fetch-vendor.sh.');
+    if (!T) throw new Error('O motor de tradução não está instalado neste app (pasta vendor ausente). No computador de geração, execute fetch-vendor.sh e publique a pasta vendor junto com o app.');
     T.env.allowRemoteModels = false;
     T.env.allowLocalModels = true;
     T.env.localModelPath = './models/ai/';

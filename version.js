@@ -4,9 +4,49 @@
 (function (root) {
   'use strict';
   const APP = {
-    version: '1.15.0',
+    version: '1.27.0',
     build: '2026-11-28',
     changelog: [
+      { version: '1.27.0', items: [
+        'Desempenho: equilíbrio de branco por histograma (cerca de 2,5x mais rápido) e remoção de pontos sem ordenação completa.'
+      ] },
+      { version: '1.26.1', items: [
+        'Tradução: mensagens de erro claras, separando motor ausente (pasta vendor) de falha de conexão com o Hugging Face.'
+      ] },
+      { version: '1.26.0', items: [
+        'Carimbos e assinatura inseridos podem ser arrastados na página; assinatura vira um item único.'
+      ] },
+      { version: '1.25.0', items: [
+        'Configurações mostram quanto os documentos ocupam e o total usado pelo app.'
+      ] },
+      { version: '1.24.0', items: [
+        'Varredura final: removidas funções e textos sem uso.'
+      ] },
+      { version: '1.23.0', items: [
+        'Imprimir documentos da biblioteca: novos documentos guardam as imagens tratadas; documentos antigos usam o visualizador.'
+      ] },
+      { version: '1.22.0', items: [
+        'Frente e verso: junta duas páginas da bandeja numa única folha, uma em cima da outra.'
+      ] },
+      { version: '1.21.0', items: [
+        'Carimbos de texto nas anotações (ex.: APROVADO, RECEBIDO), com cor e posição centralizada.'
+      ] },
+      { version: '1.20.0', items: [
+        'Assinatura reutilizável: desenhe, salve no aparelho e insira em qualquer página, no canto inferior direito.'
+      ] },
+      { version: '1.19.0', items: [
+        'Anotação à mão livre em cada página (cores, desfazer e limpar), incluída no PDF e na impressão.'
+      ] },
+      { version: '1.18.0', items: [
+        'Retomada da digitalização: as páginas em andamento são gravadas a cada mudança e podem ser recuperadas se o app fechar.'
+      ] },
+      { version: '1.17.0', items: [
+        'Opção Imprimir depois de salvar: imprime as páginas tratadas por uma página oculta de impressão.'
+      ] },
+      { version: '1.16.0', items: [
+        'Senha opcional por documento ao salvar o PDF, com criptografia AES-256 (PDF 2.0).',
+        'Permissões do PDF liberadas; a senha é a única barreira de abertura.'
+      ] },
       { version: '1.15.0', items: [
         'Etapa 4 (3 de 3, parte 1): marca d\'água nas páginas do PDF, configurável em Configurações.'
       ] },

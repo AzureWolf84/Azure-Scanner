@@ -216,28 +216,19 @@
       ' ' + x.toFixed(2) + ' ' + y.toFixed(2) + ' Tm (' + t + ') Tj ET Q';
   };
 
-  Core.buildPdf = function (pages) {
+  /**
+   * Fase 1 do PDF: descreve os objetos (sem escrever bytes).
+   * Cada objeto é {num, dict} (texto) ou {num, stream: true, extra, data} (fluxo com bytes).
+   */
+  Core.pdfLayout = function (pages) {
     if (!pages || !pages.length) throw new Error('Nenhuma página');
-    const chunks = [];
-    let len = 0;
-    const offsets = [];
-    const push = (b) => { chunks.push(b); len += b.length; };
-    const pushStr = (s) => push(strBytes(s));
-
     const n = pages.length;
     const hasText = pages.some((p) => (p.words && p.words.length) || p.watermark);
     const fontNum = 2 + n * 3 + 1;
-    const totalObjs = 2 + n * 3 + (hasText ? 1 : 0);
-    pushStr('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
-
-    const startObj = (num) => { offsets[num] = len; pushStr(num + ' 0 obj\n'); };
-
-    startObj(1);
-    pushStr('<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
-
-    startObj(2);
+    const objs = [];
+    objs.push({ num: 1, dict: '<< /Type /Catalog /Pages 2 0 R >>' });
     const kids = pages.map((_, i) => (3 + i * 3) + ' 0 R').join(' ');
-    pushStr('<< /Type /Pages /Kids [' + kids + '] /Count ' + n + ' >>\nendobj\n');
+    objs.push({ num: 2, dict: '<< /Type /Pages /Kids [' + kids + '] /Count ' + n + ' >>' });
 
     pages.forEach((p, i) => {
       const pageNum = 3 + i * 3, contentNum = pageNum + 1, imgNum = pageNum + 2;
@@ -245,41 +236,65 @@
       const withText = !!(p.words && p.words.length);
       const useFont = withText || !!p.watermark;
       const fontRes = useFont ? ' /Font << /F1 ' + fontNum + ' 0 R >>' : '';
-
-      startObj(pageNum);
-      pushStr('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + wPt + ' ' + hPt + '] ' +
-        '/Resources << /XObject << /Im' + i + ' ' + imgNum + ' 0 R >>' + fontRes + ' >> /Contents ' + contentNum + ' 0 R >>\nendobj\n');
+      objs.push({ num: pageNum, dict: '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + wPt + ' ' + hPt + '] ' +
+        '/Resources << /XObject << /Im' + i + ' ' + imgNum + ' 0 R >>' + fontRes + ' >> /Contents ' + contentNum + ' 0 R >>' });
 
       let content = 'q ' + wPt + ' 0 0 ' + hPt + ' 0 0 cm /Im' + i + ' Do Q';
       if (withText) content += '\n' + textOps(p.words, hPt);
       if (p.watermark) content += '\n' + Core.watermarkOps(p.watermark, wPt, hPt);
-      startObj(contentNum);
-      pushStr('<< /Length ' + content.length + ' >>\nstream\n' + content + '\nendstream\nendobj\n');
+      objs.push({ num: contentNum, stream: true, extra: '', data: strBytes(content) });
 
-      startObj(imgNum);
-      pushStr('<< /Type /XObject /Subtype /Image /Width ' + p.w + ' /Height ' + p.h +
-        ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + p.jpeg.length + ' >>\nstream\n');
-      push(p.jpeg);
-      pushStr('\nendstream\nendobj\n');
+      objs.push({ num: imgNum, stream: true,
+        extra: '/Type /XObject /Subtype /Image /Width ' + p.w + ' /Height ' + p.h +
+          ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode',
+        data: p.jpeg });
     });
 
-    if (hasText) {
-      startObj(fontNum);
-      pushStr('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj\n');
-    }
+    if (hasText) objs.push({ num: fontNum, dict: '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>' });
+    return { objs, hasText, n, fontNum };
+  };
 
+  /**
+   * Fase 2 do PDF: escreve os objetos, a tabela xref e o trailer.
+   * opts (opcional): {id: hexString, encryptNum: número do dicionário /Encrypt}.
+   */
+  Core.pdfSerialize = function (layout, opts) {
+    const chunks = [];
+    let len = 0;
+    const offsets = [];
+    const push = (b) => { chunks.push(b); len += b.length; };
+    const pushStr = (s) => push(strBytes(s));
+    pushStr('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+    let maxNum = 0;
+    for (const o of layout.objs) {
+      maxNum = Math.max(maxNum, o.num);
+      offsets[o.num] = len;
+      if (o.stream) {
+        pushStr(o.num + ' 0 obj\n<< ' + (o.extra ? o.extra + ' ' : '') + '/Length ' + o.data.length + ' >>\nstream\n');
+        push(o.data);
+        pushStr('\nendstream\nendobj\n');
+      } else {
+        pushStr(o.num + ' 0 obj\n' + o.dict + '\nendobj\n');
+      }
+    }
     const xrefPos = len;
-    let xref = 'xref\n0 ' + (totalObjs + 1) + '\n0000000000 65535 f \n';
-    for (let num = 1; num <= totalObjs; num++) {
+    let xref = 'xref\n0 ' + (maxNum + 1) + '\n0000000000 65535 f \n';
+    for (let num = 1; num <= maxNum; num++) {
       xref += String(offsets[num]).padStart(10, '0') + ' 00000 n \n';
     }
     pushStr(xref);
-    pushStr('trailer\n<< /Size ' + (totalObjs + 1) + ' /Root 1 0 R >>\nstartxref\n' + xrefPos + '\n%%EOF\n');
+    const enc = opts && opts.encryptNum ? ' /Encrypt ' + opts.encryptNum + ' 0 R /ID [<' + opts.id + '> <' + opts.id + '>]' : '';
+    pushStr('trailer\n<< /Size ' + (maxNum + 1) + ' /Root 1 0 R' + enc + ' >>\nstartxref\n' + xrefPos + '\n%%EOF\n');
 
     const out = new Uint8Array(len);
     let pos = 0;
     for (const c of chunks) { out.set(c, pos); pos += c.length; }
     return out;
+  };
+
+  /** PDF sem criptografia (mesmo conteúdo de antes da refatoração). */
+  Core.buildPdf = function (pages) {
+    return Core.pdfSerialize(Core.pdfLayout(pages));
   };
 
   /**
@@ -707,9 +722,14 @@
           for (let t = 0; t < 8; t++) { if (nb[t] < mn) mn = nb[t]; if (nb[t] > mx) mx = nb[t]; }
           const v = rgba[o + c];
           if (v < mn - margin || v > mx + margin) {
-            // mediana dos 8 vizinhos (média dos dois valores centrais)
-            const sorted = Array.from(nb).sort((p, q) => p - q);
-            out[o + c] = (sorted[3] + sorted[4]) / 2 + 0.5;
+            // mediana dos 8 vizinhos (média dos dois valores centrais); ordenação por inserção (8 valores)
+            for (let i = 1; i < 8; i++) {
+              const key = nb[i];
+              let p = i - 1;
+              while (p >= 0 && nb[p] > key) { nb[p + 1] = nb[p]; p--; }
+              nb[p + 1] = key;
+            }
+            out[o + c] = (nb[3] + nb[4]) / 2 + 0.5;
           }
         }
       }
@@ -725,8 +745,14 @@
     const n = w * h;
     const L = new Float32Array(n);
     for (let j = 0, i = 0; j < n; j++, i += 4) L[j] = 0.299 * rgba[i] + 0.587 * rgba[i + 1] + 0.114 * rgba[i + 2];
-    const sorted = Float32Array.from(L).sort();
-    const thr = sorted[Math.floor(n * 0.6)];
+    // limiar de 60% por histograma (256 faixas): uma passada, sem ordenar todos os pixels
+    const BINS = 4096; // 16 subdivisões por nível de luminância: erro de no máximo 1/16 de nível
+    const hist = new Uint32Array(BINS);
+    for (let j = 0; j < n; j++) hist[Math.min(BINS - 1, Math.max(0, Math.round(L[j] * 16)))]++;
+    const target = Math.floor(n * 0.6);
+    let acc = 0, thrBin = BINS - 1;
+    for (let b = 0; b < BINS; b++) { acc += hist[b]; if (acc > target) { thrBin = b; break; } }
+    const thr = thrBin / 16;
     let sr = 0, sg = 0, sb = 0, cnt = 0;
     for (let j = 0, i = 0; j < n; j++, i += 4) {
       if (L[j] >= thr) { sr += rgba[i]; sg += rgba[i + 1]; sb += rgba[i + 2]; cnt++; }
@@ -1284,6 +1310,175 @@
   Core.pruneSelection = function (selectedIds, visibleIds) {
     const visible = new Set(visibleIds);
     return selectedIds.filter((id) => visible.has(id));
+  };
+
+  /** Página de impressão: uma imagem tratada por folha, cada uma em sua própria página. urls: URLs das imagens. */
+  Core.printHtml = function (urls) {
+    const imgs = urls.map((u) => '<img src="' + u + '" alt="">').join('\n');
+    return '<!doctype html><html><head><meta charset="utf-8"><title>Impressão</title><style>' +
+      '@page{margin:0}html,body{margin:0;padding:0}' +
+      'img{display:block;width:100%;height:auto;page-break-after:always;break-after:page}' +
+      'img:last-child{page-break-after:auto;break-after:auto}' +
+      '</style></head><body>' + imgs + '</body></html>';
+  };
+
+  /** Rascunho da digitalização: só o que é preciso para recriar as páginas (sem miniaturas nem cache). */
+  Core.draftRecords = function (session) {
+    return session.map((p) => ({
+      jpeg: p.orig.jpeg,
+      w: p.orig.w,
+      h: p.orig.h,
+      filter: p.filter,
+      shadows: !!p.shadows,
+      restore: !!p.restore,
+      tone: p.tone ? { b: p.tone.b || 0, c: p.tone.c || 0 } : { b: 0, c: 0 },
+      strokes: (p.strokes || []).map((s) => {
+        if (Core.isStamp(s)) return { text: s.text, color: s.color, size: s.size, x: s.x, y: s.y };
+        if (s.sigItem) return { sigItem: true, bw: s.bw, bh: s.bh, x: s.x, y: s.y, w: s.w, strokes: s.strokes.map((t) => ({ color: t.color, width: t.width, points: t.points.map((q) => [q[0], q[1]]) })) };
+        return { color: s.color, width: s.width, points: s.points.map((q) => [q[0], q[1]]) };
+      })
+    }));
+  };
+
+  /**
+   * Converte traços desenhados em uma assinatura reutilizável: coordenadas relativas à caixa da assinatura
+   * (0..1) e o tamanho da caixa, em fração da página. Devolve null se não houver traço útil.
+   */
+  Core.signatureFromStrokes = function (strokes) {
+    strokes = Core.onlyStrokes(strokes);
+    const pts = strokes.flatMap((s) => s.points);
+    if (!pts.length) return null;
+    const minX = Math.min(...pts.map((p) => p[0])), maxX = Math.max(...pts.map((p) => p[0]));
+    const minY = Math.min(...pts.map((p) => p[1])), maxY = Math.max(...pts.map((p) => p[1]));
+    const bw = maxX - minX, bh = maxY - minY;
+    if (bw < 0.01 && bh < 0.01) return null;
+    const w = Math.max(bw, 0.01), h = Math.max(bh, 0.01);
+    return {
+      bw: w,
+      bh: h,
+      strokes: strokes.map((s) => ({
+        color: s.color,
+        width: s.width,
+        points: s.points.map((p) => [(p[0] - minX) / w, (p[1] - minY) / h])
+      }))
+    };
+  };
+
+  /** Posiciona a assinatura numa página: canto superior esquerdo em (x0, y0), largura targetW (fração da página). */
+  Core.placeSignature = function (sig, x0, y0, targetW) {
+    const k = targetW / sig.bw;
+    return sig.strokes.map((s) => ({
+      color: s.color,
+      width: Math.max(0.002, s.width * k),
+      points: s.points.map((p) => [x0 + p[0] * targetW, y0 + p[1] * (sig.bh * k)])
+    }));
+  };
+
+  /** Carimbo de texto: item de anotação com texto, cor e posição (canto superior esquerdo, relativo à página). */
+  Core.makeStamp = function (text, color, centerX, centerY) {
+    const t = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 24);
+    if (!t) return null;
+    const size = 0.055; // altura da fonte, relativa à largura da página
+    const w = Math.min(0.9, t.length * size * 0.62);
+    return {
+      text: t,
+      color: /^#[0-9a-f]{6}$/i.test(color) ? color : '#111111',
+      size,
+      x: +(centerX - w / 2).toFixed(4),
+      y: +(centerY - size / 2).toFixed(4)
+    };
+  };
+
+  /** Indica se um item de anotação é um carimbo (e não um traço). */
+  Core.isStamp = function (item) {
+    return !!item && typeof item.text === 'string';
+  };
+
+  /** Só os traços (sem carimbos), para cálculos que dependem de pontos. */
+  Core.onlyStrokes = function (items) {
+    return items.filter((s) => !Core.isStamp(s) && Array.isArray(s.points));
+  };
+
+  /**
+   * Junta duas imagens RGBA uma sobre a outra (frente e verso), centralizadas, com um espaço branco entre elas.
+   * Devolve {data, w, h}. O fundo fora das imagens fica branco.
+   */
+  Core.stackImages = function (a, b, gap) {
+    const W = Math.max(a.w, b.w);
+    const g = Math.max(0, Math.round(gap || 0));
+    const H = a.h + g + b.h;
+    const out = new Uint8ClampedArray(W * H * 4);
+    out.fill(255);
+    const copy = (img, y0) => {
+      const x0 = Math.round((W - img.w) / 2);
+      for (let y = 0; y < img.h; y++) {
+        const src = y * img.w * 4;
+        const dst = ((y0 + y) * W + x0) * 4;
+        out.set(img.data.subarray(src, src + img.w * 4), dst);
+      }
+    };
+    copy(a, 0);
+    copy(b, a.h + g);
+    return { data: out, w: W, h: H };
+  };
+
+  /** Tamanho legível: B, KB ou MB, com uma casa decimal quando necessário. */
+  Core.formatBytes = function (n) {
+    const v = Math.max(0, +n || 0);
+    if (v < 1024) return Math.round(v) + ' B';
+    if (v < 1024 * 1024) return (v / 1024).toFixed(1) + ' KB';
+    if (v < 1024 * 1024 * 1024) return (v / (1024 * 1024)).toFixed(1) + ' MB';
+    return (v / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+  };
+
+  /** Soma os bytes guardados por documentos: PDF e imagens tratadas de cada página. */
+  Core.sumDocumentBytes = function (docs) {
+    const size = (x) => {
+      if (!x) return 0;
+      if (typeof x.byteLength === 'number') return x.byteLength;
+      if (typeof x.size === 'number') return x.size;
+      return typeof x.length === 'number' ? x.length : 0;
+    };
+    let total = 0;
+    for (const d of docs || []) {
+      total += size(d.pdf);
+      for (const img of d.images || []) total += size(img);
+    }
+    return total;
+  };
+
+  /** Assinatura inserida como um único item, com posição e largura próprias (pode ser arrastada). */
+  Core.makeSignatureItem = function (sig, x, y, w) {
+    return { sigItem: true, bw: sig.bw, bh: sig.bh, strokes: sig.strokes, x, y, w };
+  };
+
+  /** Caixa de um item arrastável (carimbo ou assinatura), em fração da página. Traços não são arrastáveis. */
+  Core.itemBox = function (item) {
+    if (Core.isStamp(item)) {
+      const w = Math.min(0.9, item.text.length * item.size * 0.62);
+      return { x: item.x, y: item.y, w, h: item.size };
+    }
+    if (item.sigItem) return { x: item.x, y: item.y, w: item.w, h: item.bh * (item.w / item.bw) };
+    return null;
+  };
+
+  /** Índice do item arrastável mais por cima que contém o ponto (px, py), ou -1. Margem para toque com o dedo. */
+  Core.hitItem = function (items, px, py) {
+    const m = 0.02;
+    for (let k = items.length - 1; k >= 0; k--) {
+      const b = Core.itemBox(items[k]);
+      if (!b) continue;
+      if (px >= b.x - m && px <= b.x + b.w + m && py >= b.y - m && py <= b.y + b.h + m) return k;
+    }
+    return -1;
+  };
+
+  /** Desloca um item arrastável, devolvendo uma cópia. Traços não são alterados. */
+  Core.translateItem = function (item, dx, dy) {
+    const out = Object.assign({}, item);
+    out.x = +(item.x + dx).toFixed(5);
+    out.y = +(item.y + dy).toFixed(5);
+    return out;
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = Core;
