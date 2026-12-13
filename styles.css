@@ -240,10 +240,18 @@ button.secondary, label.secondary { background: var(--surface-2); color: var(--t
 .library li, .pages li, .ocr-panel, .dialog-card, .review-bar, .cam-panel, .topbar { backdrop-filter: blur(6px); }
 
 /* Tela de abertura */
-.splash { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: var(--bg); transition: opacity .4s ease; }
+.splash { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; overflow: hidden; transition: opacity .4s ease;
+  background:
+    linear-gradient(rgba(127,184,255,.12) 1px, transparent 1px) 0 0 / 48px 48px,
+    linear-gradient(90deg, rgba(127,184,255,.12) 1px, transparent 1px) 0 0 / 48px 48px,
+    radial-gradient(ellipse at 50% 35%, #16365f 0%, #0b1b33 55%, #060d1a 100%); }
+.splash-scan { position: absolute; left: 0; right: 0; top: 0; height: 2px; background: linear-gradient(90deg, transparent, #7fb8ff, transparent); box-shadow: 0 0 18px 4px rgba(127,184,255,.45); animation: splash-scan 2.6s linear infinite; }
+@keyframes splash-scan { from { transform: translateY(0); } to { transform: translateY(100vh); } }
+@media (prefers-reduced-motion: reduce) { .splash-scan { animation: none; top: 50%; } }
+.splash-version { margin: 0; font-size: 12px; letter-spacing: .6px; color: rgba(255,255,255,.7); }
 .splash.hide { opacity: 0; }
 .splash img { border-radius: 26px; box-shadow: 0 10px 40px rgba(61,139,255,.35); }
-.splash-name { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: .3px; color: var(--text); }
+.splash-name { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: .3px; color: #fff; }
 
 /* Tour da primeira abertura */
 .tour-card { text-align: center; }
@@ -322,3 +330,93 @@ button.secondary, label.secondary { background: var(--surface-2); color: var(--t
 .bulk-bar #bulkCount { flex: 1; min-width: 120px; font-weight: 500; }
 .select-box { width: 22px; height: 22px; margin: 0 8px 0 0; vertical-align: middle; }
 #library li.selected { outline: 2px solid #3d8bff; outline-offset: -2px; }
+
+/* ===== Tela de revisão: cabeçalho, foto limpa e controles no rodapé (nada sobre a foto) ===== */
+.review-view { position: fixed; inset: 0; z-index: 35; margin: 0; padding: 0; max-width: none; display: flex; flex-direction: column; background: var(--bg); overflow: hidden; }
+.review-view[hidden] { display: none !important; }
+.review-top { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: calc(env(safe-area-inset-top, 0px) + 10px) 14px 10px; background: var(--surface); border-bottom: 1px solid var(--border); }
+.review-title { font-size: 1.1rem; font-weight: 700; }
+.review-top .ghost { min-height: 44px; margin: 0; padding: 8px 14px; font-size: 1rem; }
+.review-stage { flex: 1 1 0; min-height: 0; position: relative; background: #0b0e13; }
+.review-canvas { position: absolute; inset: 8px; display: flex; align-items: center; justify-content: center; }
+.review-canvas canvas { max-width: 100%; max-height: 100%; width: auto; height: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
+.review-panel { flex: 0 0 auto; max-height: 46vh; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; padding: 10px 14px calc(12px + env(safe-area-inset-bottom, 0px)); background: var(--surface); border-top: 1px solid var(--border); }
+.review-panel > .hint { margin: 0 0 6px; text-align: center; }
+.review-panel #candBar { margin: 0 0 8px; }
+.review-panel .filter-row { flex-wrap: nowrap; overflow-x: auto; gap: 8px; padding: 0 2px 4px; scrollbar-width: none; margin: 0; }
+.review-panel .filter-row .chip { flex: none; white-space: nowrap; min-height: 44px; padding: 8px 16px; font-size: .95rem; }
+.review-panel .review-bar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 0 0; }
+.review-panel .review-bar button { min-height: 44px; margin: 0; padding: 6px 4px; font-size: .85rem; line-height: 1.15; }
+.review-panel .review-bar .review-confirm { grid-column: 1 / -1; min-height: 50px; font-size: 1.05rem; font-weight: 700; }
+.review-panel .review-adv { border: 1px solid var(--border); border-radius: 12px; padding: 6px 12px; background: rgba(255,255,255,.03); margin-top: 10px; }
+.review-panel .review-adv summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+.review-panel .review-adv[open] { padding-bottom: 10px; }
+.review-panel .review-adv .field { display: block; margin: 8px 0 0; }
+.review-panel .review-adv .toggle { margin: 6px 0; }
+.review-panel .review-tools { display: grid; grid-template-columns: 1fr; gap: 8px; margin: 10px 0 4px; }
+.review-panel .review-tools button { min-height: 48px; margin: 0; }
+.review-panel .preview, .review-panel .ocr-panel { margin-top: 10px; }
+
+/* Sinalização da revisão: passos numerados e rótulos claros (sem nada sobre a foto) */
+.review-panel .review-steps { display: flex; gap: 5px; list-style: none; padding: 0; margin: 0 0 6px; }
+.review-panel .review-steps li { flex: 1; min-width: 0; background: rgba(61,139,255,.14); border: 1px solid rgba(61,139,255,.4); border-radius: 10px; padding: 5px 4px; font-size: .74rem; line-height: 1.2; text-align: center; color: var(--text); font-weight: 600; }
+.review-panel .review-label { margin: 0 0 4px; font-weight: 700; font-size: .88rem; color: var(--text); }
+
+/* =====================================================================
+   IDENTIDADE: AZUL ABISSAL (aplicada a todas as telas, exceto a abertura)
+   Escuro profundo, grade de luz azul, painéis de vidro e acentos cintilantes.
+   ===================================================================== */
+:root {
+  --bg: #050b17;
+  --surface: rgba(13,26,46,.78);
+  --surface-2: rgba(19,39,66,.85);
+  --text: #eaf2ff;
+  --muted: #8ea6c4;
+  --border: rgba(127,184,255,.22);
+  --primary: #3d8bff;
+  --primary-dark: #1f63c9;
+  --accent: #7fb8ff;
+  --glow: 0 0 0 1px rgba(127,184,255,.18), 0 10px 30px rgba(0,0,0,.45), 0 0 24px rgba(61,139,255,.12);
+}
+/* fundo: grade técnica de luz azul sobre a imagem, sem tirar a legibilidade */
+body::after {
+  background:
+    linear-gradient(rgba(127,184,255,.07) 1px, transparent 1px) 0 0 / 44px 44px,
+    linear-gradient(90deg, rgba(127,184,255,.07) 1px, transparent 1px) 0 0 / 44px 44px,
+    linear-gradient(180deg, rgba(5,11,23,.70) 0%, rgba(5,11,23,.90) 60%, rgba(5,11,23,.97) 100%) !important;
+}
+/* cabeçalho com linha de luz */
+header.topbar { background: rgba(5,11,23,.82) !important; backdrop-filter: blur(10px); border-bottom: 1px solid transparent !important; background-image: linear-gradient(90deg, transparent, rgba(127,184,255,.7), transparent); background-size: 100% 1px; background-repeat: no-repeat; background-position: bottom; }
+/* painéis e cartões em vidro */
+.library li, .dialog-card, .review-panel, .bulk-bar, .review-adv, .ocr-panel, .viewer-bar {
+  background: var(--surface) !important; border: 1px solid var(--border) !important; box-shadow: var(--glow); backdrop-filter: blur(8px);
+}
+.library li { border-radius: 16px !important; }
+/* botões: principal com brilho; secundários com borda luminosa */
+button.primary, .primary {
+  background: linear-gradient(135deg, #5aa0ff 0%, #2a6fd6 100%) !important; color: #fff !important; border: 0 !important;
+  box-shadow: 0 6px 22px rgba(61,139,255,.45), inset 0 1px 0 rgba(255,255,255,.25);
+  border-radius: 14px !important;
+}
+button.secondary, .secondary {
+  background: rgba(19,39,66,.85) !important; color: var(--text) !important; border: 1px solid var(--border) !important; border-radius: 14px !important;
+}
+button.ghost, .ghost { color: var(--accent) !important; }
+/* chips: ativo com brilho azul */
+.chip { border-radius: 999px !important; border: 1px solid var(--border) !important; background: rgba(13,26,46,.7) !important; color: var(--text) !important; }
+.chip[aria-pressed="true"], .chip.active { background: linear-gradient(135deg, #5aa0ff, #2a6fd6) !important; border-color: #7fb8ff !important; box-shadow: 0 0 18px rgba(61,139,255,.5); }
+/* títulos com brilho sutil */
+h1, h2 { letter-spacing: .4px; }
+h2 { color: var(--accent); text-shadow: 0 0 18px rgba(61,139,255,.35); }
+/* campos */
+input[type="text"], input[type="password"], select, textarea { background: rgba(5,11,23,.7) !important; border: 1px solid var(--border) !important; color: var(--text) !important; border-radius: 12px !important; }
+input[type="range"] { accent-color: #5aa0ff; }
+/* revisão e câmera: painel de instrumentos */
+.review-view { background: var(--bg) !important; }
+.review-top { background: rgba(5,11,23,.9) !important; border-bottom: 1px solid var(--border) !important; }
+.review-panel { border-top: 1px solid rgba(127,184,255,.3) !important; box-shadow: 0 -10px 34px rgba(0,0,0,.55), inset 0 1px 0 rgba(127,184,255,.12) !important; }
+.review-panel .review-steps li { background: rgba(61,139,255,.16) !important; border-color: rgba(127,184,255,.45) !important; box-shadow: 0 0 14px rgba(61,139,255,.2); }
+.review-stage { background: radial-gradient(ellipse at center, #0c1d36 0%, #050b17 75%) !important; }
+.viewer { background: var(--bg) !important; }
+/* cabeçalho: botões no mesmo padrão do tema */
+header.topbar button { background: rgba(19,39,66,.85) !important; border: 1px solid var(--border) !important; color: var(--text) !important; border-radius: 12px !important; }

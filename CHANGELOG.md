@@ -1,5 +1,36 @@
 # Histórico de versões
 
+## 1.34.0
+- Telas alinhadas ao layout de referência aprovado (textos, títulos e hierarquia).
+- README reescrito para o GitHub, incluído no ZIP.
+
+## 1.33.0
+- Captura mais rápida: a busca da folha usa miniatura de 720 px, copiando cerca de 1,5 MB em vez de cerca de 48 MB.
+
+## 1.32.0
+- Identidade visual Azul Abissal aplicada a todas as telas: fundo de grade de luz, painéis em vidro, botões com brilho.
+
+## 1.31.0
+- Sinalização na revisão: três passos numerados, ícones nos botões e rótulo Mais opções, sem nada sobre a foto.
+
+## 1.30.3
+- Revisão simplificada: nada fica sobre a foto; cabeçalho com Cancelar, botões maiores e textos curtos.
+
+## 1.30.2
+- Revisão reorganizada: foto fixa no alto e folha de controles com rolagem própria. Deslizar nos controles não mexe mais na foto nem na página.
+
+## 1.30.1
+- Foto da revisão ampliada: ocupa a largura da tela e cerca de 70% da altura.
+
+## 1.30.0
+- Tela de revisão reorganizada: foto em destaque, filtros em faixa, ajustes recolhíveis e ações fixas no rodapé.
+
+## 1.29.0
+- Tela de abertura com fundo de escaneamento azul e a versão do app.
+
+## 1.28.0
+- Cor original passa a ser o filtro padrão recomendado.
+
 ## 1.27.0
 - Desempenho: equilíbrio de branco por histograma (cerca de 2,5x mais rápido) e remoção de pontos sem ordenação completa.
 

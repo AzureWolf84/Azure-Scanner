@@ -6,13 +6,14 @@
   const FILTER_LABELS = { auto: 'Automático', original: 'Cor original', gray: 'Cinza', bw: 'Preto e branco', contrast: 'Contraste' };
 
   const APP_INFO = window.AZURE_SCANNER_VERSION;
+  document.getElementById('splashVersion').textContent = 'v' + APP_INFO.version;
 
   const state = {
     session: [],      // páginas: {orig:{jpeg,w,h}, thumbUrl, filter, shadows, rendered}
     current: null,    // página em revisão
     stream: null,
     importQueue: [],
-    defaults: { filter: 'auto', shadows: false }, // última escolha, reaproveitada no lote
+    defaults: { filter: 'original', shadows: false }, // padrão recomendado: cor original; última escolha reaproveitada no lote
     lastDocs: [],
     selectMode: false,
     selected: new Set()
@@ -833,7 +834,17 @@
   async function findQuad(cur) {
     const imgRef = cur.img;
     try {
-      const list = await Heavy.run('detectQuads', [imgRef.data, imgRef.w, imgRef.h]);
+      // a detecção trabalha com uma miniatura de 720 px: copia ~1,5 MB em vez de ~48 MB, sem travar a tela
+      const k = Math.min(1, 720 / Math.max(imgRef.w, imgRef.h));
+      const sw = Math.max(2, Math.round(imgRef.w * k)), sh = Math.max(2, Math.round(imgRef.h * k));
+      const sm = document.createElement('canvas');
+      sm.width = sw;
+      sm.height = sh;
+      const smCtx = sm.getContext('2d');
+      smCtx.drawImage(imgRef.canvas || canvasFromRGBA(imgRef), 0, 0, sw, sh);
+      const small = smCtx.getImageData(0, 0, sw, sh).data;
+      const raw = await Heavy.run('detectQuads', [small, sw, sh]);
+      const list = raw.map((q) => q.map((p) => [p[0] / (sw / imgRef.w), p[1] / (sh / imgRef.h)]));
       if (state.current !== cur || cur.img !== imgRef) return;
       cur.candidates = list;
       cur.auto = list.length > 0;

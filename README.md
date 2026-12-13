@@ -1,71 +1,118 @@
-# Azure Scanner (Etapa 5)
+# Azure Scanner
 
-Web app (PWA) offline para digitalizar documentos com a câmera traseira do Android e salvar em PDF.
+**Scanner de documentos offline para celular.** Fotografe um documento, ajuste a folha, aplique um filtro e salve como PDF. Tudo fica no próprio aparelho: nada é enviado para a internet.
 
-## Como executar
-- Sirva a pasta por HTTPS (ou em http://localhost). A câmera exige contexto seguro.
-- Exemplo local: `python3 -m http.server 8080` e abra http://localhost:8080 no Chrome.
-- No Chrome do Android, use "Instalar app" para usar offline.
+![Azure Scanner](icon-512.png)
+
+---
 
 ## Recursos
-- Captura pela câmera traseira, detecção automática das bordas e ajuste manual dos cantos.
-- Filtros: cor original, cinza, preto e branco e contraste. Pré-visualização antes de confirmar.
-- Borracha inteligente: remove sombras e manchas de fundo (ativável por página).
-- Modo lote: volta à câmera automaticamente após cada página.
-- Sessão editável: reordenar, remover e alterar filtro e borracha por página.
-- Biblioteca: busca, pastas, etiquetas, renomear, compartilhar e excluir (com confirmação).
-- PDF de várias páginas ou uma página por arquivo, escolhido a cada vez.
-- OCR offline: PDF pesquisável (camada de texto invisível), texto reconhecido na biblioteca, cópia e busca.
-- Idiomas (português e inglês) baixados uma vez, guardados no cache do aparelho e removíveis.
-- Restauração de foto (clássica, offline): equilíbrio de branco, remoção de poeira, níveis e nitidez. Ativável na revisão e por página.
-- Livro aberto: divide a página dupla pela lombada detectada em duas páginas.
-- Fórmulas em LaTeX: na revisão de uma página, "Extrair fórmula (LaTeX)" reconhece a área recortada e mostra o código LaTeX, copiável. Modelo: pix2tex (LaTeX-OCR, licença MIT), executado com onnxruntime-web.
-- Tradução offline Português ↔ Inglês (Opus-MT com Transformers.js). Os pares são instalados na tela inicial, em "Reconhecimento de texto (OCR)", e a tradução é feita no documento com texto reconhecido.
-- Cofre de documentos de identidade: frente e verso em uma página, cifrados (AES-GCM), liberados por biometria do aparelho (WebAuthn com PRF) ou por senha, opcional. Bloqueio automático ao sair do app. Sem OCR e sem guardar as capturas originais.
 
-## Instalação do OCR e da tradução (uma vez, com internet)
-1. Rode `./fetch-vendor.sh` na pasta do projeto. Ele baixa os motores Tesseract.js, Transformers.js e onnxruntime-web para a mesma pasta. Todos os arquivos ficam juntos, sem subpastas.
-2. Sirva o app por HTTPS ou localhost.
-3. Na tela inicial, abra "Reconhecimento de texto (OCR)" e baixe os idiomas desejados.
+**Captura**
+- Câmera traseira com detecção automática da folha e captura automática quando o enquadramento estabiliza.
+- Pré-visualização tratada ao vivo (com o filtro Automático).
+- Seletor de câmera, zoom e foco por toque.
+- Modo lote: captura várias páginas seguidas.
 
-## Documentos de identidade: proteção e LGPD
-- A proteção é opcional. Na primeira abertura do cofre, o usuário escolhe biometria do aparelho ou senha.
-- A senha tem no mínimo 8 caracteres. Ela não é guardada: a chave é derivada com PBKDF2-SHA256 (600 mil iterações) e conferida por um verificador cifrado.
-- Sem a senha, os documentos não podem ser recuperados, nem pelo app nem por suporte. A tela informa isso.
-- Em Configurações, é possível trocar o método. Os documentos são recifrados com a nova chave. Se algo falhar, os registros originais são restaurados.
-- Consentimento: por decisão do cliente, o app não coleta consentimento específico para documentos de identidade. O usuário decide se guarda e como protege.
+**Ajuste da página**
+- Quatro cantos ajustáveis, com lupa, e outros contornos encontrados para escolher.
+- Filtros: Cor original (padrão), Automático, Cinza, Preto e branco e Contraste.
+- Brilho, contraste, borracha de sombras e manchas, restauração e divisão de livro aberto.
+- Girar a página, refazer a detecção e pré-visualizar.
 
-## Documentos de identidade: requisitos
-- HTTPS (ou localhost), Chrome atualizado no Android, com tela de bloqueio configurada (biometria ou PIN).
-- O aparelho precisa oferecer a extensão WebAuthn PRF. Sem ela, o app não guarda documentos de identidade e informa o motivo.
-- Não há servidor: a proteção depende do sistema operacional e da chave PRF. Quem obtiver o aparelho desbloqueado e o app aberto ainda tem acesso ao cofre enquanto ele estiver aberto.
+**Documento**
+- Vários documentos em uma folha só (frente e verso).
+- Anotações à mão livre, carimbos de texto e assinatura reutilizável, todos arrastáveis.
+- Reordenar páginas arrastando a alça.
+- Marca d'água nas páginas do PDF.
+- PDF com senha, criptografado em AES-256 (PDF 2.0).
+- Impressão das páginas tratadas, direto do app.
+- Reconhecimento de texto (OCR) para pesquisar e copiar.
 
-## Pendente (Etapa 5): publicação dos modelos
-- Fórmulas: o modelo pix2tex precisa ser convertido para ONNX e publicado com um `manifest.json` (tamanho de entrada, média e desvio, tokens especiais, limite de tamanho, arquivos e vocabulário). Enquanto `Latex.BASE` (em latex.js) estiver vazio, o app recusa a instalação e informa o motivo. Não há modelo funcional até essa publicação.
-- Fórmulas: os nomes de entrada e saída do modelo ONNX (`inputNames`/`outputNames`) e o formato dos logits precisam ser validados com o modelo real.
-- Tradução: caminhos dos modelos (Hugging Face) e versão do Transformers.js confirmados pelo cliente. A execução no aparelho ainda precisa ser testada.
-- Os motores reais (Transformers.js e onnxruntime-web) não foram executados no ambiente de desenvolvimento. Os testes usam dependências simuladas.
+**Biblioteca**
+- Pastas, etiquetas, busca por nome, pasta ou etiqueta.
+- Seleção múltipla para organizar ou enviar para a lixeira.
+- Lixeira com restauração em 30 dias.
+- Recuperação automática de uma digitalização interrompida.
 
-## Testes
-- `node core.test.js`: núcleo (limiar, cantos, homografia, retificação, PDF/xref).
-- `node pipeline.test.js`: fluxo ponta a ponta com foto simulada inclinada.
-- `node stage2.test.js`: filtros (P&B, cinza, cor, contraste) e borracha de sombras.
-- `node stage3.test.js`: camada de texto do PDF, normalização do OCR, gerenciador de idiomas e sessão do motor (com dependências simuladas).
-- `node stage5.test.js`: restauração (cor, poeira, níveis, nitidez) e divisão de página dupla.
-- `node latex.test.js`: manifesto, pré-processamento, decodificação gulosa, montagem do LaTeX, reconhecimento simulado e instalação atômica.
-- `node stage5b.test.js`: tradução (divisão em trechos, instalação atômica, remoção, ordem e pipeline simulado).
-- `node stage4.test.js`: cifragem AES-GCM, empacotamento, fluxo WebAuthn simulado (opções exigidas, erro sem PRF, cancelamentos) e composição frente e verso.
+**Privacidade e dados**
+- Funciona offline, depois do primeiro carregamento.
+- Exporta todos os seus dados em um arquivo ZIP, ou apaga tudo com um toque.
+- Termo de uso aceito na primeira abertura.
+
+---
+
+## Como usar
+
+1. Toque em **Nova digitalização** e fotografe a folha.
+2. Confira o contorno. Se precisar, arraste os quatro cantos.
+3. Escolha o filtro e toque em **Confirmar página**.
+4. Repita para as outras páginas, ou toque em **Salvar** para gerar o PDF.
+
+---
+
+## Instalação
+
+**Opção 1: GitHub Pages (recomendado).** Publique os arquivos deste repositório em GitHub Pages e abra o endereço no Chrome do celular. Depois, use "Adicionar à tela inicial" para instalar como aplicativo.
+
+**Opção 2: arquivo único.** Use `azure-scanner-vX.Y.Z.html`. Ele abre direto no Chrome, sem servidor.
+
+> Para a câmera funcionar, o endereço precisa ser HTTPS (GitHub Pages já é) ou `localhost`.
+
+---
+
+## Estrutura do projeto
+
+| Arquivo | Função |
+|---|---|
+| `index.html` | Estrutura das telas |
+| `styles.css` | Visual (tema Azul Abissal) |
+| `app.js` | Interface e fluxo de uso |
+| `core.js` | Processamento de imagem e geração do PDF |
+| `worker.js` | Processamento em segundo plano (não trava a tela) |
+| `crypt.js` | Criptografia AES-256 do PDF |
+| `ocr.js` | Reconhecimento de texto (Tesseract.js) |
+| `translate.js` | Tradução PT ↔ EN (Transformers.js) |
+| `latex.js` | Extração de fórmulas em LaTeX |
+| `i18n.js` | Textos em português e inglês |
+| `version.js` | Versão e histórico de mudanças |
+| `sw.js` | Cache offline (service worker) |
+| `build.py` | Gera o ZIP e o HTML único |
+| `fetch-vendor.sh` | Baixa os motores externos (ver abaixo) |
+| `*.test.js` | Testes automatizados |
+
+---
+
+## Desenvolvimento
+
+```bash
+# rodar os testes (Node.js 18+)
+for t in *.test.js; do node "$t" | tail -n1; done
+
+# gerar o ZIP e o HTML único
+python3 build.py <pasta-de-saida>
+```
+
+**Motores externos (tradução e OCR).** Rode `./fetch-vendor.sh` uma vez para criar a pasta `vendor/` com o Transformers.js e o Tesseract.js. Sem essa pasta, a tradução fica indisponível, e o app mostra a orientação na própria tela.
+
+---
 
 ## Limitações conhecidas
-- O OCR real (motor Tesseract e download dos idiomas) depende de internet na instalação e não foi executado no ambiente de desenvolvimento. Os testes cobrem a integração com dependências simuladas.
-- A precisão do OCR varia com a qualidade da imagem. Documentos com pouco contraste podem sair com erros.
-- Os PDFs com OCR usam fonte Helvetica; caracteres fora do alfabeto latino são substituídos por "?" na camada de texto (a imagem continua íntegra).
-- Detecção automática funciona melhor com folha clara sobre fundo escuro. Nos demais casos, o ajuste manual dos cantos é usado.
-- A borracha é automática (sombras e manchas). Não há pincel de apagamento manual.
-- Pastas e etiquetas são editadas por diálogos simples do navegador.
-- A restauração e a divisão de livro são algoritmos clássicos. Não substituem restauração por IA em fotos muito danificadas.
-- A divisão de livro não corrige a curvatura da lombada (dewarping). Para isso, é preciso um algoritmo mais complexo.
-- O fluxo biométrico real (WebAuthn/PRF) não pôde ser executado no ambiente de desenvolvimento. Os testes simulam o autenticador.
-- Documentos de identidade ficam cifrados, mas data e número de registros continuam visíveis no armazenamento local.
-- Ao sair do app (troca de aba, aplicativo em segundo plano), o cofre é bloqueado e a chave é descartada.
-- Interface apenas em português (idiomas são a Etapa 6).
+
+- **Detecção da folha:** funciona bem em fundo de contraste, mas pode se confundir com objetos de alto contraste (cartazes em moldura, mãos). Ajuste os cantos quando precisar.
+- **Tradução:** depende da pasta `vendor/` e de internet no primeiro download do modelo.
+- **Fórmulas em LaTeX:** o modelo ainda não está publicado, então a extração não funciona nesta versão.
+- **Testes em aparelhos:** os testes automatizados cobrem a lógica. O comportamento em celulares reais deve ser validado com `TESTES-APARELHO.md`.
+- **Documentos antigos:** documentos salvos antes da versão 1.23 não têm as imagens para impressão direta. Use o visualizador para imprimir.
+
+---
+
+## Privacidade (LGPD)
+
+O app não coleta nem envia dados. Documentos, miniaturas e rascunhos ficam no armazenamento do próprio navegador. Quem gera ou distribui o app deve avaliar a conformidade com a LGPD antes de tratar documentos de terceiros.
+
+---
+
+## Licença
+
+Defina a licença antes de publicar. O projeto ainda não tem uma licença escolhida.

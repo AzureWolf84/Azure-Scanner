@@ -4,9 +4,40 @@
 (function (root) {
   'use strict';
   const APP = {
-    version: '1.27.0',
+    version: '1.34.0',
     build: '2026-11-28',
     changelog: [
+      { version: '1.34.0', items: [
+        'Telas alinhadas ao layout de referência aprovado (textos, títulos e hierarquia).',
+        'README reescrito para o GitHub, incluído no ZIP.'
+      ] },
+      { version: '1.33.0', items: [
+        'Captura mais rápida: a busca da folha usa miniatura de 720 px, copiando cerca de 1,5 MB em vez de cerca de 48 MB.'
+      ] },
+      { version: '1.32.0', items: [
+        'Identidade visual Azul Abissal aplicada a todas as telas: fundo de grade de luz, painéis em vidro, botões com brilho.'
+      ] },
+      { version: '1.31.0', items: [
+        'Sinalização na revisão: três passos numerados, ícones nos botões e rótulo Mais opções, sem nada sobre a foto.'
+      ] },
+      { version: '1.30.3', items: [
+        'Revisão simplificada: nada fica sobre a foto; cabeçalho com Cancelar, botões maiores e textos curtos.'
+      ] },
+      { version: '1.30.2', items: [
+        'Revisão reorganizada: foto fixa no alto e folha de controles com rolagem própria. Deslizar nos controles não mexe mais na foto nem na página.'
+      ] },
+      { version: '1.30.1', items: [
+        'Foto da revisão ampliada: ocupa a largura da tela e cerca de 70% da altura.'
+      ] },
+      { version: '1.30.0', items: [
+        'Tela de revisão reorganizada: foto em destaque, filtros em faixa, ajustes recolhíveis e ações fixas no rodapé.'
+      ] },
+      { version: '1.29.0', items: [
+        'Tela de abertura com fundo de escaneamento azul e a versão do app.'
+      ] },
+      { version: '1.28.0', items: [
+        'Cor original passa a ser o filtro padrão recomendado.'
+      ] },
       { version: '1.27.0', items: [
         'Desempenho: equilíbrio de branco por histograma (cerca de 2,5x mais rápido) e remoção de pontos sem ordenação completa.'
       ] },

@@ -12,8 +12,10 @@
 </head>
 <body>
   <div id="splash" class="splash" aria-hidden="true">
+    <div class="splash-scan"></div>
     <img src="icon-192.png" alt="" width="120" height="120">
     <p class="splash-name">Azure Scanner</p>
+    <p class="splash-version" id="splashVersion"></p>
   </div>
 
   <header class="topbar">
@@ -139,49 +141,68 @@
     </section>
 
     <!-- Revisão, ajuste de cantos, filtros, borracha, restauração e fórmulas -->
-    <section id="review" class="view" hidden>
-      <p id="reviewStatus" class="hint"></p>
-      <div class="canvas-wrap">
-        <canvas id="reviewCanvas"></canvas>
-      </div>
-      <div id="candBar" class="chips" role="group" aria-label="Outros contornos encontrados" hidden></div>
-      <p class="hint" data-i18n="review.drag">Arraste os quatro pontos para ajustar as bordas.</p>
-
-      <h2 data-i18n="review.filter">Filtro</h2>
-      <div class="chips" id="filterGroup" role="group" aria-label="Filtro de digitalização">
-        <button type="button" class="chip" data-filter="auto" data-i18n="filter.auto">Automático (recomendado)</button>
-        <button type="button" class="chip" data-filter="original" data-i18n="filter.original">Cor original</button>
-        <button type="button" class="chip" data-filter="gray" data-i18n="filter.gray">Cinza</button>
-        <button type="button" class="chip" data-filter="bw" data-i18n="filter.bw">Preto e branco</button>
-        <button type="button" class="chip" data-filter="contrast" data-i18n="filter.contrast">Contraste</button>
-      </div>
-      <label class="radio toggle"><input id="shadowToggle" type="checkbox"> <span data-i18n="review.shadow">Borracha inteligente (remover sombras e manchas)</span></label>
-      <label class="radio toggle"><input id="restoreToggle" type="checkbox"> <span data-i18n="review.restore">Restaurar foto (poeira, cor e nitidez)</span></label>
-      <label class="radio toggle"><input id="bookToggle" type="checkbox"> <span data-i18n="review.book">Livro aberto (dividir página dupla em duas páginas)</span></label>
-      <label class="field"><span data-i18n="review.brightness">Brilho</span>
-        <input id="brightRange" type="range" min="-50" max="50" value="0" aria-label="Brilho">
-      </label>
-      <label class="field"><span data-i18n="review.contrast">Contraste</span>
-        <input id="contrastRange" type="range" min="-50" max="50" value="0" aria-label="Contraste">
-      </label>
-
-      <div class="actions review-bar">
-        <button id="btnPreview" class="secondary" type="button" data-i18n="btn.preview">Pré-visualizar</button>
-        <button id="btnFormula" class="secondary" type="button" data-i18n="btn.formula">Extrair fórmula (LaTeX)</button>
-        <button id="btnConfirmCrop" class="primary" type="button" data-i18n="btn.confirmPage">Confirmar página</button>
-        <button id="btnRedetect" class="secondary" type="button" data-i18n="btn.redetect">Refazer detecção</button>
-        <button id="btnRotateL" class="secondary" type="button" aria-label="Girar à esquerda" data-i18n-attr="aria-label:btn.rotateLeft" data-i18n="btn.rotateLeft">Girar à esquerda</button>
-        <button id="btnRotateR" class="secondary" type="button" aria-label="Girar à direita" data-i18n-attr="aria-label:btn.rotateRight" data-i18n="btn.rotateRight">Girar à direita</button>
+    <section id="review" class="view review-view" hidden>
+      <div class="review-top">
+        <strong class="review-title" data-i18n="review.title">Ajustar página</strong>
         <button id="btnCancelReview" class="ghost" type="button" data-i18n="btn.cancel">Cancelar</button>
       </div>
-      <div id="previewWrap" class="canvas-wrap preview" hidden>
-        <canvas id="previewCanvas"></canvas>
+
+      <div class="review-stage">
+        <div class="review-canvas">
+          <canvas id="reviewCanvas"></canvas>
+        </div>
       </div>
-      <div id="formulaWrap" class="ocr-panel" hidden>
-        <strong data-i18n="review.latexTitle">Fórmula em LaTeX</strong>
-        <pre id="formulaOut" class="formula-out"></pre>
-        <div class="actions">
-          <button id="btnFormulaCopy" class="secondary" type="button" data-i18n="btn.copyLatex">Copiar LaTeX</button>
+
+      <div class="review-panel">
+        <p id="reviewStatus" class="hint"></p>
+        <div id="candBar" class="chips" role="group" aria-label="Outros contornos encontrados" hidden></div>
+        <ol class="review-steps" aria-label="Passos">
+          <li data-i18n="review.step1">✋ 1. Arraste os 4 cantos</li>
+          <li data-i18n="review.step2">🎨 2. Escolha o filtro</li>
+          <li data-i18n="review.step3">✅ 3. Confirme a página</li>
+        </ol>
+
+        <div class="chips filter-row" id="filterGroup" role="group" aria-label="Filtro de digitalização">
+          <button type="button" class="chip" data-filter="auto" data-i18n="filter.auto">Automático</button>
+          <button type="button" class="chip" data-filter="original" data-i18n="filter.original">Cor original (recomendado)</button>
+          <button type="button" class="chip" data-filter="gray" data-i18n="filter.gray">Cinza</button>
+          <button type="button" class="chip" data-filter="bw" data-i18n="filter.bw">Preto e branco</button>
+          <button type="button" class="chip" data-filter="contrast" data-i18n="filter.contrast">Contraste</button>
+        </div>
+
+        <div class="review-bar">
+          <button id="btnConfirmCrop" class="primary review-confirm" type="button" data-i18n="btn.confirmPage">Confirmar página</button>
+          <button id="btnRotateL" class="secondary" type="button" aria-label="Girar à esquerda" data-i18n-attr="aria-label:btn.rotateLeft" data-i18n="btn.rotateLeft">Girar à esquerda</button>
+          <button id="btnRotateR" class="secondary" type="button" aria-label="Girar à direita" data-i18n-attr="aria-label:btn.rotateRight" data-i18n="btn.rotateRight">Girar à direita</button>
+          <button id="btnRedetect" class="secondary" type="button" data-i18n="btn.redetect">Refazer detecção</button>
+        </div>
+
+        <details class="review-adv">
+          <summary data-i18n="review.adv">Mais ajustes</summary>
+          <label class="radio toggle"><input id="shadowToggle" type="checkbox"> <span data-i18n="review.shadow">Borracha inteligente (remover sombras e manchas)</span></label>
+          <label class="radio toggle"><input id="restoreToggle" type="checkbox"> <span data-i18n="review.restore">Restaurar foto (poeira, cor e nitidez)</span></label>
+          <label class="radio toggle"><input id="bookToggle" type="checkbox"> <span data-i18n="review.book">Livro aberto (dividir página dupla em duas páginas)</span></label>
+          <label class="field"><span data-i18n="review.brightness">Brilho</span>
+            <input id="brightRange" type="range" min="-50" max="50" value="0" aria-label="Brilho">
+          </label>
+          <label class="field"><span data-i18n="review.contrast">Contraste</span>
+            <input id="contrastRange" type="range" min="-50" max="50" value="0" aria-label="Contraste">
+          </label>
+          <div class="review-tools">
+            <button id="btnPreview" class="secondary" type="button" data-i18n="btn.preview">Pré-visualizar</button>
+            <button id="btnFormula" class="secondary" type="button" data-i18n="btn.formula">Extrair fórmula (LaTeX)</button>
+          </div>
+        </details>
+
+        <div id="previewWrap" class="canvas-wrap preview" hidden>
+          <canvas id="previewCanvas"></canvas>
+        </div>
+        <div id="formulaWrap" class="ocr-panel" hidden>
+          <strong data-i18n="review.latexTitle">Fórmula em LaTeX</strong>
+          <pre id="formulaOut" class="formula-out"></pre>
+          <div class="actions">
+            <button id="btnFormulaCopy" class="secondary" type="button" data-i18n="btn.copyLatex">Copiar LaTeX</button>
+          </div>
         </div>
       </div>
     </section>

@@ -81,7 +81,7 @@ const pt = I18N.DICT['pt-BR'], en = I18N.DICT['en'];
   I18N.setLang('en', null);
   I18N.apply(doc);
   ok(els[0].textContent === 'New scan', 'data-i18n aplicado ao texto');
-  ok(els[1].attrs.placeholder === 'Search by name, folder or tag', 'data-i18n-attr aplicado ao atributo');
+  ok(els[1].attrs.placeholder === 'Search documents', 'data-i18n-attr aplicado ao atributo');
   ok(doc.documentElement.lang === 'en', 'atributo lang do documento atualizado');
   I18N.setLang('pt-BR', null);
 }
