@@ -4,9 +4,12 @@
 (function (root) {
   'use strict';
   const APP = {
-    version: '1.34.0',
+    version: '1.35.0',
     build: '2026-11-28',
     changelog: [
+      { version: '1.35.0', items: [
+        'Tela inicial com cartão de destaque e engrenagem no cabeçalho; revisão com etapas numeradas ligadas por linha, como na referência.'
+      ] },
       { version: '1.34.0', items: [
         'Telas alinhadas ao layout de referência aprovado (textos, títulos e hierarquia).',
         'README reescrito para o GitHub, incluído no ZIP.'

@@ -420,3 +420,16 @@ input[type="range"] { accent-color: #5aa0ff; }
 .viewer { background: var(--bg) !important; }
 /* cabeçalho: botões no mesmo padrão do tema */
 header.topbar button { background: rgba(19,39,66,.85) !important; border: 1px solid var(--border) !important; color: var(--text) !important; border-radius: 12px !important; }
+
+/* ===== Ajuste fiel à referência: cabeçalho, cartão de destaque, etapas numeradas ===== */
+header.topbar .icon-btn { width: 44px; height: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center; color: #cfe2ff !important; }
+.hero-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 22px 16px 18px; margin: 4px 0 12px; border-radius: 22px; background: linear-gradient(160deg, rgba(19,39,66,.9), rgba(8,18,34,.9)); border: 1px solid rgba(127,184,255,.3); box-shadow: 0 0 0 1px rgba(61,139,255,.1), 0 12px 36px rgba(0,0,0,.5), 0 0 40px rgba(61,139,255,.18); }
+.hero-icon { color: #7fb8ff; filter: drop-shadow(0 0 14px rgba(61,139,255,.8)); line-height: 0; }
+.hero-card .hero-scan { width: 100%; max-width: 280px; min-height: 52px; font-size: 1.05rem; }
+.review-panel .review-steps { position: relative; display: flex; justify-content: space-between; gap: 0; margin: 2px 0 12px; padding: 0 8px; list-style: none; background: none !important; border: 0 !important; }
+.review-panel .review-steps::before { content: ''; position: absolute; left: 22px; right: 22px; top: 13px; height: 2px; background: linear-gradient(90deg, #3d8bff, #7fb8ff); opacity: .55; }
+.review-panel .review-steps li { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; background: none !important; border: 0 !important; padding: 0 !important; box-shadow: none !important; flex: 1; }
+.review-panel .step-num { width: 28px; height: 28px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: #0d1a2e; border: 2px solid #3d8bff; color: #fff; font-weight: 700; font-size: .85rem; box-shadow: 0 0 14px rgba(61,139,255,.6); }
+.review-panel .step-lbl { font-size: .72rem; color: var(--muted); text-align: center; line-height: 1.2; }
+header.topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+header.topbar .icon-btn { margin: 0 0 0 auto; flex: none; }

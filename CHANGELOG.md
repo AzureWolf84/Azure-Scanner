@@ -1,5 +1,8 @@
 # Histórico de versões
 
+## 1.35.0
+- Tela inicial com cartão de destaque e engrenagem no cabeçalho; revisão com etapas numeradas ligadas por linha, como na referência.
+
 ## 1.34.0
 - Telas alinhadas ao layout de referência aprovado (textos, títulos e hierarquia).
 - README reescrito para o GitHub, incluído no ZIP.

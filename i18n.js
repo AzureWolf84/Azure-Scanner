@@ -207,9 +207,9 @@
       'storage.total': 'Total do app: {used} de {quota}',
       'review.adv': 'Mais opções ⌄',
       'review.title': 'Ajuste da página',
-      'review.step1': '✋ 1. Arraste os 4 cantos',
-      'review.step2': '🎨 2. Escolha o filtro',
-      'review.step3': '✅ 3. Confirme a página'
+      'review.step1': 'Arraste os 4 cantos',
+      'review.step2': 'Escolha o filtro',
+      'review.step3': 'Confirme'
     },
     'en': {
       'app.brand': 'Azure Scanner',
@@ -411,9 +411,9 @@
       'storage.total': 'App total: {used} of {quota}',
       'review.adv': 'More options ⌄',
       'review.title': 'Page adjustment',
-      'review.step1': '✋ 1. Drag the 4 corners',
-      'review.step2': '🎨 2. Choose a filter',
-      'review.step3': '✅ 3. Confirm the page'
+      'review.step1': 'Drag the 4 corners',
+      'review.step2': 'Choose a filter',
+      'review.step3': 'Confirm'
     }
   };
 

@@ -23,14 +23,17 @@
       <img class="logo-img" src="icon-192.png" alt="" width="32" height="32">
       <h1 data-i18n="app.brand">Azure Scanner</h1>
     </div>
-    <button id="btnSettings" class="topbtn" type="button" data-i18n="btn.settings">Configurações</button>
+    <button id="btnSettings" class="topbtn icon-btn" type="button" data-i18n-attr="aria-label:btn.settings" aria-label="Configurações"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg></button>
   </header>
 
   <main>
     <!-- Biblioteca -->
     <section id="home" class="view">
-      <div class="actions">
+      <div class="hero-card">
+        <div class="hero-icon"><svg viewBox="0 0 64 64" width="64" height="64" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M18 8h22l10 10v38H18z"/><path d="M40 8v10h10"/><path d="M24 30h18M24 38h18M24 46h12"/><path d="M6 16V8h8M50 8h8v8M58 48v8h-8M14 56H6v-8"/></svg></div>
         <button id="btnNew" class="primary hero-scan" type="button" data-i18n="btn.new">Nova digitalização</button>
+      </div>
+      <div class="actions">
         <label class="secondary" for="importInput" data-i18n="btn.import">Importar imagem</label>
         <input id="importInput" type="file" accept="image/*" multiple hidden>
       </div>
@@ -157,9 +160,9 @@
         <p id="reviewStatus" class="hint"></p>
         <div id="candBar" class="chips" role="group" aria-label="Outros contornos encontrados" hidden></div>
         <ol class="review-steps" aria-label="Passos">
-          <li data-i18n="review.step1">✋ 1. Arraste os 4 cantos</li>
-          <li data-i18n="review.step2">🎨 2. Escolha o filtro</li>
-          <li data-i18n="review.step3">✅ 3. Confirme a página</li>
+          <li><span class="step-num">1</span><span class="step-lbl" data-i18n="review.step1">Arraste os 4 cantos</span></li>
+          <li><span class="step-num">2</span><span class="step-lbl" data-i18n="review.step2">Escolha o filtro</span></li>
+          <li><span class="step-num">3</span><span class="step-lbl" data-i18n="review.step3">Confirme</span></li>
         </ol>
 
         <div class="chips filter-row" id="filterGroup" role="group" aria-label="Filtro de digitalização">
