@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## 1.37.0
+- Captura sem pausa: a foto fica no worker; pré-visualização, recorte, rotação e detecção são feitos fora da tela.
+- Detecção da folha usa a foto guardada no worker, sem copiar a imagem inteira para a tela principal.
+
+## 1.36.0
+- Captura instantânea: a revisão abre já com a foto; os pixels só são lidos quando necessários, sem travar a tela após a foto.
+
 ## 1.35.0
 - Tela inicial com cartão de destaque e engrenagem no cabeçalho; revisão com etapas numeradas ligadas por linha, como na referência.
 

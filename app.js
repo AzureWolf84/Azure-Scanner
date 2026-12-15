@@ -706,8 +706,16 @@
     else ctx.drawImage(v, 0, 0);
     const preset = live.stable >= 3 && live.quad ? Core.scaleQuad(live.quad, W / v.videoWidth, H / v.videoHeight) : null;
     stopCamera();
-    const data = ctx.getImageData(0, 0, W, H).data;
-    openReview({ data, w: W, h: H, canvas: c }, false, preset);
+    // a revisão abre já com a imagem desenhada; a foto vai para o worker em segundo plano
+    const img = lazyImage(c, W, H);
+    img.cacheId = 'cap' + Date.now();
+    img.ready = createImageBitmap(c).then((b) => Heavy.cachePut(img.cacheId, b));
+    openReview(img, false, preset);
+  }
+
+  /** Imagem com leitura preguiçosa dos pixels (ver Core.lazyImage). */
+  function lazyImage(canvas, w, h) {
+    return Core.lazyImage(canvas, w, h);
   }
 
   /* ---------- Importação ---------- */
@@ -719,7 +727,10 @@
     const ctx = c.getContext('2d');
     ctx.drawImage(bmp, 0, 0);
     if (bmp.close) bmp.close();
-    return { data: ctx.getImageData(0, 0, c.width, c.height).data, w: c.width, h: c.height };
+    const img = lazyImage(c, c.width, c.height);
+    img.cacheId = 'imp' + Date.now();
+    img.ready = createImageBitmap(c).then((b) => Heavy.cachePut(img.cacheId, b));
+    return img;
   }
 
   async function processImportQueue() {
@@ -785,6 +796,51 @@
       };
       return w;
     }
+    // foto guardada no worker: a thread principal nunca lê os pixels da foto
+    const mainCache = new Map();
+    function cachePut(cacheId, bitmap) {
+      if (!worker && !unavailable) {
+        try { worker = makeWorker(); } catch (e) { unavailable = true; }
+      }
+      if (!worker) {
+        return Promise.resolve().then(() => {
+          const cv = document.createElement('canvas');
+          cv.width = bitmap.width;
+          cv.height = bitmap.height;
+          const cx = cv.getContext('2d');
+          cx.drawImage(bitmap, 0, 0);
+          const d = cx.getImageData(0, 0, cv.width, cv.height);
+          mainCache.clear();
+          mainCache.set(cacheId, { data: d.data, w: cv.width, h: cv.height });
+          return { w: cv.width, h: cv.height };
+        });
+      }
+      return new Promise((resolve, reject) => {
+        const id = ++seq;
+        pending.set(id, { resolve, reject, fn: 'cachePut', args: [] });
+        worker.postMessage({ id, op: 'cachePut', cacheId, bitmap }, [bitmap]);
+      });
+    }
+    function cacheRun(fn, cacheId, args, opts) {
+      const o = opts || {};
+      if (!worker) {
+        return Promise.resolve().then(() => {
+          const c = mainCache.get(cacheId);
+          if (!c) throw new Error('Foto não está mais disponível.');
+          const out = Core[fn](c.data, c.w, c.h, ...args);
+          if (o.replace) {
+            mainCache.set(cacheId, { data: out.data, w: out.w, h: out.h });
+            return { w: out.w, h: out.h };
+          }
+          return out;
+        });
+      }
+      return new Promise((resolve, reject) => {
+        const id = ++seq;
+        pending.set(id, { resolve, reject, fn: 'cacheRun', args: [] });
+        worker.postMessage({ id, op: 'cacheRun', cacheId, fn, args, replace: !!o.replace });
+      });
+    }
     function run(fn, args) {
       if (!worker && !unavailable) {
         try { worker = makeWorker(); } catch (e) { unavailable = true; }
@@ -796,8 +852,14 @@
         worker.postMessage({ id, fn, args });
       });
     }
-    return { run };
+    return { run, cachePut, cacheRun };
   })();
+
+  /** Recorte da página atual, feito no worker quando a foto está guardada lá. */
+  function warpForCurrent(cur, maxSide) {
+    if (cur.img.cacheId) return Heavy.cacheRun('warp', cur.img.cacheId, [cur.quad, maxSide]);
+    return Heavy.run('warp', [cur.img.data, cur.img.w, cur.img.h, cur.quad, maxSide]);
+  }
 
   /** Abre a revisão já; a folha é procurada em segundo plano e o contorno chega depois. */
   function openReview(img, fromImport, presetQuad) {
@@ -834,17 +896,13 @@
   async function findQuad(cur) {
     const imgRef = cur.img;
     try {
-      // a detecção trabalha com uma miniatura de 720 px: copia ~1,5 MB em vez de ~48 MB, sem travar a tela
-      const k = Math.min(1, 720 / Math.max(imgRef.w, imgRef.h));
-      const sw = Math.max(2, Math.round(imgRef.w * k)), sh = Math.max(2, Math.round(imgRef.h * k));
-      const sm = document.createElement('canvas');
-      sm.width = sw;
-      sm.height = sh;
-      const smCtx = sm.getContext('2d');
-      smCtx.drawImage(imgRef.canvas || canvasFromRGBA(imgRef), 0, 0, sw, sh);
-      const small = smCtx.getImageData(0, 0, sw, sh).data;
-      const raw = await Heavy.run('detectQuads', [small, sw, sh]);
-      const list = raw.map((q) => q.map((p) => [p[0] / (sw / imgRef.w), p[1] / (sh / imgRef.h)]));
+      let list;
+      if (imgRef.cacheId) {
+        await imgRef.ready;
+        list = await Heavy.cacheRun('detectSmall', imgRef.cacheId, [720]);
+      } else {
+        list = await Heavy.run('detectQuads', [imgRef.data, imgRef.w, imgRef.h]);
+      }
       if (state.current !== cur || cur.img !== imgRef) return;
       cur.candidates = list;
       cur.auto = list.length > 0;
@@ -964,7 +1022,7 @@
     btn.disabled = true;
     try {
       await new Promise((r) => setTimeout(r, 30));
-      const small = Core.warp(cur.img.data, cur.img.w, cur.img.h, cur.quad, 900);
+      const small = await warpForCurrent(cur, 900);
       const out = processPixels(small, cur.filter, cur.shadows, cur.restore, cur.tone);
       const c = $('#previewCanvas');
       c.width = out.w;
@@ -991,7 +1049,8 @@
     btn.disabled = true;
     try {
       await new Promise((r) => setTimeout(r, 30));
-      const warpedRaw = await Heavy.run('warp', [cur.img.data, cur.img.w, cur.img.h, cur.quad, 3500]);
+      if (cur.img.ready) await cur.img.ready;
+      const warpedRaw = await warpForCurrent(cur, 3500);
       let warped = autoRotateOn() ? await Heavy.run('deskew', [warpedRaw.data, warpedRaw.w, warpedRaw.h]) : warpedRaw;
       warped = await Heavy.run('trimMargins', [warped.data, warped.w, warped.h]);
       if (removeSkinOn()) warped = await Heavy.run('removeSkin', [warped.data, warped.w, warped.h]);
@@ -1768,7 +1827,7 @@
         out.textContent = 'Modelo de fórmulas não instalado. Baixe em "Reconhecimento de texto (OCR)" na tela inicial.';
         return;
       }
-      const crop = Core.warp(cur.img.data, cur.img.w, cur.img.h, cur.quad, 1200);
+      const crop = await warpForCurrent(cur, 1200);
       await Latex.loadEngine();
       const loaded = await Latex.load(cache);
       const runtime = await Latex.createOrtRuntime(window.ort, loaded.manifest);
@@ -2159,13 +2218,31 @@
   }
 
   /** Gira a foto em revisão 90 graus; os cantos da folha acompanham a imagem. */
-  function rotateCurrent(dir) {
+  async function rotateCurrent(dir) {
     const cur = state.current;
     if (!cur) return;
     cur.quad = Core.rotateQuad(cur.quad, cur.img.w, cur.img.h, dir);
-    const r = Core.rotate90(cur.img.data, cur.img.w, cur.img.h, dir);
-    cur.img = { data: r.data, w: r.w, h: r.h };
-    cur.bitmap = canvasFromRGBA(cur.img);
+    if (cur.img.cacheId) {
+      await cur.img.ready;
+      const d = await Heavy.cacheRun('rotate90', cur.img.cacheId, [dir], { replace: true });
+      const oldC = cur.img.canvas;
+      const rc = document.createElement('canvas');
+      rc.width = d.w;
+      rc.height = d.h;
+      const rx = rc.getContext('2d');
+      if (dir > 0) { rx.translate(d.w, 0); rx.rotate(Math.PI / 2); }
+      else { rx.translate(0, d.h); rx.rotate(-Math.PI / 2); }
+      rx.drawImage(oldC, 0, 0);
+      const ni = lazyImage(rc, d.w, d.h);
+      ni.cacheId = cur.img.cacheId;
+      ni.ready = Promise.resolve();
+      cur.img = ni;
+      cur.bitmap = rc;
+    } else {
+      const r = Core.rotate90(cur.img.data, cur.img.w, cur.img.h, dir);
+      cur.img = { data: r.data, w: r.w, h: r.h };
+      cur.bitmap = canvasFromRGBA(cur.img);
+    }
     $('#previewWrap').hidden = true;
     drawReview();
   }

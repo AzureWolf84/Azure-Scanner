@@ -1481,6 +1481,47 @@
     return out;
   };
 
+  /**
+   * Imagem com leitura preguiçosa: o canvas já está desenhado; os pixels (getImageData, caro) são lidos
+   * na primeira vez que `data` for usado, e depois reaproveitados.
+   */
+  Core.lazyImage = function (canvas, w, h) {
+    let cache = null;
+    return {
+      canvas,
+      w,
+      h,
+      get data() {
+        if (!cache) cache = canvas.getContext('2d').getImageData(0, 0, w, h).data;
+        return cache;
+      }
+    };
+  };
+
+  /** Reduz a imagem para que o maior lado caiba em maxSide (amostragem simples, rápida). */
+  Core.downsample = function (rgba, w, h, maxSide) {
+    const k = Math.min(1, maxSide / Math.max(w, h));
+    const sw = Math.max(2, Math.round(w * k)), sh = Math.max(2, Math.round(h * k));
+    const out = new Uint8ClampedArray(sw * sh * 4);
+    for (let y = 0; y < sh; y++) {
+      const sy = Math.min(h - 1, Math.floor((y + 0.5) * h / sh));
+      for (let x = 0; x < sw; x++) {
+        const sx = Math.min(w - 1, Math.floor((x + 0.5) * w / sw));
+        const si = (sy * w + sx) * 4, di = (y * sw + x) * 4;
+        out[di] = rgba[si]; out[di + 1] = rgba[si + 1]; out[di + 2] = rgba[si + 2]; out[di + 3] = 255;
+      }
+    }
+    return { data: out, w: sw, h: sh };
+  };
+
+  /** Detecta os contornos numa versão reduzida e devolve as coordenadas na imagem original. */
+  Core.detectSmall = function (rgba, w, h, maxSide) {
+    const s = Core.downsample(rgba, w, h, maxSide);
+    const list = Core.detectQuads(s.data, s.w, s.h);
+    const kx = w / s.w, ky = h / s.h;
+    return list.map((q) => q.map((p) => [p[0] * kx, p[1] * ky]));
+  };
+
   if (typeof module !== 'undefined' && module.exports) module.exports = Core;
   else root.Core = Core;
 })(typeof self !== 'undefined' ? self : this);
