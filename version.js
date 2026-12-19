@@ -4,9 +4,16 @@
 (function (root) {
   'use strict';
   const APP = {
-    version: '1.37.1',
+    version: '1.38.0',
     build: '2026-12-19',
     changelog: [
+      { version: '1.38.0', items: [
+        'Contorno da folha refinado na resolução real da foto (precisão de ~1 px, antes ~14 px em fotos de 12 MP).',
+        'A foto capturada é sempre conferida: o contorno da câmera ao vivo vira só ponto de partida.',
+        'Contorno com lado falso (linha de texto ou moldura interna) perde para um com bordas reais.',
+        'Captura instantânea: a revisão abre na hora com o quadro do vídeo; a foto em resolução total chega em segundo plano e substitui o quadro.',
+        'Captura automática mais rápida (6 leituras estáveis em vez de 8).'
+      ] },
       { version: '1.37.1', items: [
         'Correções: a rotação da página só altera o contorno depois que a imagem gira; contornos alternativos giram junto com a imagem.',
         'Arrastar os cantos não é mais sobrescrito pela detecção automática que termina depois.',

@@ -1515,6 +1515,178 @@
     return { data: out, w: sw, h: sh };
   };
 
+  /**
+   * Refinamento subpixel de um contorno na resolução real da imagem.
+   * A detecção roda em ~320 px; aqui cada lado é reajustado: perfis de luminância
+   * perpendiculares ao lado (média ao longo do lado, o que apaga texto e mantém a borda
+   * contínua do papel), pico da derivada com interpolação parabólica, ajuste de reta
+   * por mínimos quadrados totais com rejeição de pontos fora da reta, e os cantos
+   * viram as interseções das retas. Duas passadas: busca larga e depois estreita.
+   * Lado que não tiver borda confiável mantém a reta original; resultado implausível
+   * devolve o contorno de entrada sem mudança.
+   */
+  Core.refineQuad = function (rgba, w, h, quad, opts) {
+    const o = opts || {};
+    const maxSide = Math.max(w, h);
+    const lum = (x, y) => {
+      if (x < 0 || y < 0 || x > w - 1 || y > h - 1) return NaN;
+      const x0 = Math.floor(x), y0 = Math.floor(y);
+      const x1 = Math.min(w - 1, x0 + 1), y1 = Math.min(h - 1, y0 + 1);
+      const fx = x - x0, fy = y - y0;
+      const L = (xx, yy) => { const i = (yy * w + xx) * 4; return 0.299 * rgba[i] + 0.587 * rgba[i + 1] + 0.114 * rgba[i + 2]; };
+      return (L(x0, y0) * (1 - fx) + L(x1, y0) * fx) * (1 - fy) + (L(x0, y1) * (1 - fx) + L(x1, y1) * fx) * fy;
+    };
+    const fitSide = (a, b, cx, cy, R) => {
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (len < 8) return null;
+      const dx = (b[0] - a[0]) / len, dy = (b[1] - a[1]) / len;
+      let nx = -dy, ny = dx;
+      const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+      if ((mx - cx) * nx + (my - cy) * ny < 0) { nx = -nx; ny = -ny; } // normal para fora
+      const N = 48, T = 7, half = Math.max(2, R * 0.5);
+      const prof = new Float64Array(2 * R + 1);
+      const der = new Float64Array(2 * R + 1);
+      const picks = [];
+      for (let k = 0; k < N; k++) {
+        const t = 0.08 + 0.84 * (k + 0.5) / N;
+        const px = a[0] + (b[0] - a[0]) * t, py = a[1] + (b[1] - a[1]) * t;
+        let bad = false;
+        for (let s = -R; s <= R && !bad; s++) {
+          let acc = 0, cnt = 0;
+          for (let u = 0; u < T; u++) {
+            const off = -half + (2 * half) * u / (T - 1);
+            const v = lum(px + nx * s + dx * off, py + ny * s + dy * off);
+            if (v === v) { acc += v; cnt++; }
+          }
+          if (cnt < T - 2) bad = true; else prof[s + R] = acc / cnt;
+        }
+        if (bad) continue;
+        const sm = (j) => (prof[j - 1] + 2 * prof[j] + prof[j + 1]) / 4;
+        for (let i = 2; i < 2 * R - 1; i++) der[i] = sm(i + 1) - sm(i - 1);
+        // pontua pela mudança de patamar (média de fora - média de dentro), não pela derivada:
+        // uma linha de texto ou de tabela tem papel claro dos dois lados e quase não muda o patamar;
+        // a borda da folha separa papel de fundo e muda
+        const m = Math.max(3, Math.round(R / 3));
+        const P = new Float64Array(2 * R + 2);
+        for (let i = 0; i <= 2 * R; i++) P[i + 1] = P[i] + prof[i];
+        let best = -1, bestV = 0, bestStep = 0;
+        for (let i = m + 1; i < 2 * R - m; i++) {
+          const inner = (P[i] - P[i - m]) / m, outer = (P[i + 1 + m] - P[i + 1]) / m;
+          const step = outer - inner;
+          const wgt = Math.exp(-Math.pow((i - R) / (1.5 * R), 2)); // leve preferência pela posição atual
+          const v = Math.abs(step) * wgt;
+          if (v > bestV) { bestV = v; best = i; bestStep = step; }
+        }
+        if (best < 0) continue;
+        // posição exata: pico da derivada com o mesmo sentido do patamar, a até 2 amostras
+        const sg = Math.sign(bestStep) || 1;
+        let pk = best;
+        for (let i = Math.max(2, best - 2); i <= Math.min(2 * R - 2, best + 2); i++) if (der[i] * sg > der[pk] * sg) pk = i;
+        if (pk < 3 || pk > 2 * R - 3) continue;
+        picks.push({ px, py, best: pk, sign: sg, mag: Math.abs(bestStep), d: Array.from(der.subarray(pk - 1, pk + 2)) });
+      }
+      if (picks.length < N * 0.4) return null;
+      // sinal dominante: a borda do papel tem o mesmo sentido (claro→escuro ou o contrário) ao longo do lado
+      let sw = 0;
+      for (const p of picks) sw += p.sign * p.mag;
+      const dom = Math.sign(sw) || 1;
+      const mags = picks.filter((p) => p.sign === dom).map((p) => p.mag).sort((x, y) => x - y);
+      if (!mags.length) return null;
+      const minMag = Math.max(4, 0.35 * mags[Math.floor(mags.length / 2)]);
+      const pts = [];
+      for (const p of picks) {
+        if (p.sign !== dom || p.mag < minMag) continue;
+        const [l, c, r] = p.d.map((v) => v * dom);
+        const den = l - 2 * c + r;
+        const sub = den < 0 ? Math.max(-0.5, Math.min(0.5, 0.5 * (l - r) / den)) : 0;
+        const s = p.best - R + sub;
+        pts.push([p.px + nx * s, p.py + ny * s]);
+      }
+      if (pts.length < N * 0.35) return null;
+      const strength = picks.filter((p) => p.sign === dom && p.mag >= minMag).reduce((t, p) => t + p.mag, 0) / N;
+      const fit = (P) => {
+        let sx = 0, sy = 0;
+        for (const p of P) { sx += p[0]; sy += p[1]; }
+        const ux = sx / P.length, uy = sy / P.length;
+        let xx = 0, xy = 0, yy = 0;
+        for (const p of P) { const ex = p[0] - ux, ey = p[1] - uy; xx += ex * ex; xy += ex * ey; yy += ey * ey; }
+        const ang = 0.5 * Math.atan2(2 * xy, xx - yy);
+        return { x: ux, y: uy, dx: Math.cos(ang), dy: Math.sin(ang) };
+      };
+      let L = fit(pts);
+      const res = pts.map((p) => Math.abs((p[0] - L.x) * -L.dy + (p[1] - L.y) * L.dx));
+      const med = res.slice().sort((x, y) => x - y)[Math.floor(res.length / 2)];
+      const keep = pts.filter((p, i) => res[i] <= Math.max(1, 2.5 * med));
+      if (keep.length < N * 0.3) return null;
+      L = fit(keep);
+      L.strength = strength; // força média da borda (0 = sem borda), usada para comparar contornos
+      return L;
+    };
+    const inter = (A, B) => {
+      const det = A.dx * B.dy - A.dy * B.dx;
+      if (Math.abs(det) < 0.2) return null; // retas quase paralelas
+      const t = ((B.x - A.x) * B.dy - (B.y - A.y) * B.dx) / det;
+      return [A.x + A.dx * t, A.y + A.dy * t];
+    };
+    const lineOf = (a, b) => {
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      return { x: a[0], y: a[1], dx: (b[0] - a[0]) / len, dy: (b[1] - a[1]) / len };
+    };
+    const convex = (q) => {
+      let sign = 0;
+      for (let i = 0; i < 4; i++) {
+        const a = q[i], b = q[(i + 1) % 4], c = q[(i + 2) % 4];
+        const cr = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+        if (Math.abs(cr) < 1e-6) return false;
+        const sg = Math.sign(cr);
+        if (sign === 0) sign = sg; else if (sg !== sign) return false;
+      }
+      return true;
+    };
+    const pass = (q, R) => {
+      const cx = (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4, cy = (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4;
+      const lines = [0, 1, 2, 3].map((i) => fitSide(q[i], q[(i + 1) % 4], cx, cy, R) || Object.assign(lineOf(q[i], q[(i + 1) % 4]), { strength: 0 }));
+      edge = Math.min(...lines.map((l) => l.strength));
+      const out = [0, 1, 2, 3].map((i) => inter(lines[(i + 3) % 4], lines[i]));
+      if (out.some((p) => !p || !(p[0] === p[0]) || !(p[1] === p[1]))) return null;
+      // nenhum canto pode andar mais que a faixa de busca (com folga para a extrapolação da reta)
+      if (out.some((p, i) => Math.hypot(p[0] - q[i][0], p[1] - q[i][1]) > 3 * R)) return null;
+      if (out.some((p) => p[0] < -2 || p[1] < -2 || p[0] > w + 1 || p[1] > h + 1)) return null;
+      if (!convex(out)) return null;
+      return out.map((p) => [Math.max(0, Math.min(w - 1, p[0])), Math.max(0, Math.min(h - 1, p[1]))]);
+    };
+    let edge = 0;
+    const R1 = o.radius || Math.max(6, Math.round(maxSide * 0.02));
+    const q1 = pass(quad, R1) || quad.map((p) => p.slice());
+    const e1 = edge;
+    const q2 = pass(q1, Math.max(4, Math.round(R1 / 3)));
+    const out = q2 || q1;
+    // edge: força do lado mais fraco; contorno com um lado sem borda real (texto, moldura interna) fica baixo
+    out.edge = q2 ? edge : e1;
+    return out;
+  };
+
+  /** Refina vários contornos (ou um) de uma vez, numa só ida ao worker. */
+  Core.refineQuads = function (rgba, w, h, quads) {
+    return quads.map((q) => Core.refineQuad(rgba, w, h, q));
+  };
+
+  /**
+   * Detecção em versão reduzida + refinamento subpixel dos 4 melhores contornos na imagem real.
+   * A ordem do detector é mantida, salvo quando o primeiro tem um lado claramente sem borda
+   * (menos da metade da força do melhor alternativo): aí o alternativo sobe para o topo.
+   */
+  Core.detectRefined = function (rgba, w, h, maxSide) {
+    const list = Core.detectSmall(rgba, w, h, maxSide);
+    const ref = list.map((q, i) => (i < 4 ? Core.refineQuad(rgba, w, h, q) : q));
+    if (ref.length > 1) {
+      let bi = 0;
+      for (let i = 1; i < Math.min(4, ref.length); i++) if ((ref[i].edge || 0) > (ref[bi].edge || 0)) bi = i;
+      if (bi > 0 && (ref[0].edge || 0) < 0.5 * ref[bi].edge) ref.unshift(ref.splice(bi, 1)[0]);
+    }
+    return ref.map((q) => q.map((p) => [p[0], p[1]]));
+  };
+
   /** Detecta os contornos numa versão reduzida e devolve as coordenadas na imagem original. */
   Core.detectSmall = function (rgba, w, h, maxSide) {
     const s = Core.downsample(rgba, w, h, maxSide);

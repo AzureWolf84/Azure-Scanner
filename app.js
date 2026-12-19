@@ -642,7 +642,9 @@
       }
       $('#camHint').textContent = I18N.t(live.stable >= 3 ? 'camera.detected' : 'camera.searching');
       drawLive();
-      if (autoCaptureOn() && live.stable >= 8 && !live.firing && state.stream) {
+      // 6 análises estáveis seguidas (antes 8): a precisão final vem do refinamento na foto,
+      // a estabilidade aqui só garante que a folha parou (sem tremor)
+      if (autoCaptureOn() && live.stable >= 6 && !live.firing && state.stream) {
         live.firing = true;
         captureFrame();
       }
@@ -694,31 +696,84 @@
     shutterFeedback();
     const v = $('#video');
     if (!v.videoWidth) { toast('Aguarde a câmera iniciar.'); return; }
-    let bmp = null;
-    try {
-      if (cam.track && typeof ImageCapture !== 'undefined') {
-        const blob = await new ImageCapture(cam.track).takePhoto();
-        bmp = await createImageBitmap(blob);
-      }
-    } catch (e) {
-      bmp = null; // sem foto em resolução total: usa o quadro de vídeo
-    }
-    const W = bmp ? bmp.width : v.videoWidth;
-    const H = bmp ? bmp.height : v.videoHeight;
+    // 1) quadro do vídeo na hora: o stream já roda na maior resolução que a câmera oferece
+    const W = v.videoWidth, H = v.videoHeight;
     const c = document.createElement('canvas');
     c.width = W;
     c.height = H;
-    const ctx = c.getContext('2d');
-    if (bmp) { ctx.drawImage(bmp, 0, 0); if (bmp.close) bmp.close(); }
-    else ctx.drawImage(v, 0, 0);
-    const preset = live.stable >= 3 && live.quad ? Core.scaleQuad(live.quad, W / v.videoWidth, H / v.videoHeight) : null;
-    stopCamera();
-    // a revisão abre já com a imagem desenhada; a foto vai para o worker em segundo plano
+    c.getContext('2d').drawImage(v, 0, 0);
+    const preset = live.stable >= 3 && live.quad ? live.quad.map((p) => p.slice()) : null;
+    // 2) a foto do sensor (takePhoto leva 1-3 s no Android) segue em segundo plano;
+    //    a câmera sai da tela agora e a trilha só é desligada quando a foto termina
+    const stream = state.stream, track = cam.track;
+    state.stream = null;
+    cam.track = null;
+    cam.caps = null;
+    stopLive();
+    v.srcObject = null;
+    let photo = null;
+    if (track && track.readyState === 'live' && typeof ImageCapture !== 'undefined') {
+      try { photo = new ImageCapture(track).takePhoto(); } catch (e) { photo = null; }
+    }
+    const release = () => { if (stream) stream.getTracks().forEach((t) => t.stop()); };
     const img = lazyImage(c, W, H);
     img.cacheId = 'cap' + Date.now();
     img.ready = createImageBitmap(c).then((b) => Heavy.cachePut(img.cacheId, b));
     img.ready.catch(() => {}); // o erro é tratado onde 'ready' é aguardado; isto só evita rejeição sem tratador
     openReview(img, false, preset);
+    if (!photo) { release(); return; }
+    const cur = state.current;
+    const timeout = new Promise((r) => setTimeout(() => r(null), 8000));
+    let blob = null;
+    try { blob = await Promise.race([photo, timeout]); } catch (e) { blob = null; }
+    release();
+    if (blob) upgradeToPhoto(cur, img, blob);
+  }
+
+  /**
+   * Troca o quadro do vídeo pela foto em resolução total, se a revisão ainda está nele:
+   * mesma página aberta, sem rotação, sem confirmação em andamento. Se a proporção da foto
+   * for a do vídeo, contorno e candidatos são escalados (e refinados na foto); se for outra
+   * (sensor 4:3 e vídeo 16:9, por exemplo), o enquadramento muda e a detecção é refeita,
+   * a não ser que o usuário já tenha ajustado os cantos: aí o quadro do vídeo é mantido.
+   */
+  async function upgradeToPhoto(cur, frameImg, blob) {
+    const stillThere = () => state.current === cur && cur.img === frameImg && !cur.confirming;
+    if (!stillThere()) return;
+    let bmp;
+    try { bmp = await createImageBitmap(blob); } catch (e) { return; }
+    const W = bmp.width, H = bmp.height;
+    const sameAspect = Math.abs(W / H - frameImg.w / frameImg.h) <= 0.015 * (frameImg.w / frameImg.h);
+    if (!stillThere() || W * H <= frameImg.w * frameImg.h || (!sameAspect && cur.touched)) {
+      if (bmp.close) bmp.close();
+      return;
+    }
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    c.getContext('2d').drawImage(bmp, 0, 0);
+    if (bmp.close) bmp.close();
+    const img = lazyImage(c, W, H);
+    img.cacheId = 'cap' + Date.now();
+    img.ready = createImageBitmap(c).then((b) => Heavy.cachePut(img.cacheId, b));
+    img.ready.catch(() => {});
+    const kx = W / frameImg.w, ky = H / frameImg.h;
+    let preset = null;
+    if (sameAspect) {
+      cur.quad = Core.scaleQuad(cur.quad, kx, ky);
+      cur.candidates = (cur.candidates || []).map((q) => Core.scaleQuad(q, kx, ky));
+      preset = cur.touched ? null : cur.quad;
+    } else {
+      cur.quad = Core.defaultCorners(W, H);
+      cur.candidates = [];
+    }
+    cur.img = img;
+    cur.bitmap = c;
+    $('#previewWrap').hidden = true; // a prévia era do quadro do vídeo
+    drawReview();
+    renderCandidates();
+    // cantos ajustados à mão ficam como estão (só escalados); senão, refina/detecta na foto
+    if (!cur.touched) findQuad(cur, preset);
   }
 
   /** Imagem com leitura preguiçosa dos pixels (ver Core.lazyImage). */
@@ -900,19 +955,23 @@
     setReviewStatus(cur.auto);
     drawReview();
     renderCandidates();
-    if (!presetQuad) findQuad(cur);
+    // sempre procura/refina na foto: o contorno do vídeo (320 px) só serve de ponto de partida
+    findQuad(cur, presetQuad);
   }
 
   /** Procura a folha no worker; ignora o resultado se a revisão mudou (outra foto ou rotação) no meio do caminho. */
-  async function findQuad(cur) {
+  async function findQuad(cur, presetQuad) {
     const imgRef = cur.img;
     try {
       let list;
+      // com contorno prévio (câmera ao vivo): só refina na resolução real; sem ele: detecta e refina
+      const fn = presetQuad ? 'refineQuads' : 'detectRefined';
+      const extra = presetQuad ? [[presetQuad]] : [720];
       if (imgRef.cacheId) {
         await imgRef.ready;
-        list = await Heavy.cacheRun('detectSmall', imgRef.cacheId, [720]);
+        list = await Heavy.cacheRun(fn, imgRef.cacheId, extra);
       } else {
-        list = await Heavy.run('detectQuads', [imgRef.data, imgRef.w, imgRef.h]);
+        list = await Heavy.run(fn, [imgRef.data, imgRef.w, imgRef.h, ...extra]);
       }
       if (state.current !== cur || cur.img !== imgRef) return;
       cur.candidates = list;
@@ -1060,6 +1119,7 @@
     if (!cur) return;
     const btn = $('#btnConfirmCrop');
     btn.disabled = true;
+    cur.confirming = true; // impede a troca pela foto em resolução total no meio do recorte
     try {
       await new Promise((r) => setTimeout(r, 30));
       if (cur.img.ready) await cur.img.ready;
@@ -1096,6 +1156,7 @@
       if (!cur.fromImport && $('#batchToggle').checked) { startCamera(); return; }
       showTrayOrHome();
     } catch (e) {
+      cur.confirming = false;
       toast('Falha ao processar a página.');
     } finally {
       btn.disabled = false;
