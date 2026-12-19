@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 1.39.0
+- Novo visual marinho e ouro: cabeçalho com arco dourado, cartões de vidro com borda azul luminosa e botões em pílula com brilho.
+- Nova digitalização em dourado; Confirmar página em verde; filtro ativo em dourado.
+
 ## 1.38.1
 - Remover dedos e mãos só age em manchas sólidas que entram pela borda da página; papel bege, cartões e fotos no documento não são mais manchados.
 - A pré-visualização aplica a remoção de dedos, igual à página confirmada.
