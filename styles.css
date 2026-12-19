@@ -587,3 +587,27 @@ button:focus-visible, label.secondary:focus-within, input:focus-visible, select:
 .update-banner { background: linear-gradient(115deg, #0a2f86, #1f6bff) !important; border: 1.5px solid var(--gold-2); }
 #library li.selected { outline: 3px solid var(--gold-2) !important; }
 .review-panel .review-bar { background: transparent !important; border: 0 !important; box-shadow: none !important; backdrop-filter: none; padding: 0; }
+
+/* botão de configurações: claramente tocável (pílula de vidro, borda branca, rótulo, reação ao toque) */
+header.topbar .settings-btn {
+  width: auto !important; height: 44px !important; min-height: 44px !important;
+  padding: 0 14px 0 11px !important; gap: 7px; display: inline-flex; align-items: center;
+  border-radius: 999px !important; color: #fff !important; font-weight: 700; font-size: .92rem;
+  background: linear-gradient(180deg, rgba(255,255,255,.26) 0%, rgba(255,255,255,.10) 100%) !important;
+  border: 1.5px solid rgba(255,255,255,.85) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 4px 12px rgba(0, 8, 40, .45), 0 0 14px rgba(160, 200, 255, .35) !important;
+  transition: transform .12s ease, box-shadow .12s ease, background .12s ease;
+}
+header.topbar .settings-btn svg { flex: none; transition: transform .3s ease; }
+header.topbar .settings-btn:hover svg { transform: rotate(45deg); }
+header.topbar .settings-btn:active {
+  transform: translateY(2px) scale(.97);
+  background: linear-gradient(180deg, rgba(255,255,255,.14) 0%, rgba(255,255,255,.06) 100%) !important;
+  box-shadow: inset 0 2px 6px rgba(0, 8, 40, .45), 0 1px 4px rgba(0, 8, 40, .4) !important;
+}
+.brand h1 { white-space: nowrap; }
+@media (max-width: 380px) {
+  .brand { gap: 9px; }
+  .brand h1 { font-size: 1.08rem; padding-left: 9px; }
+  header.topbar .settings-btn { padding: 0 11px 0 9px !important; gap: 5px; font-size: .85rem; }
+}

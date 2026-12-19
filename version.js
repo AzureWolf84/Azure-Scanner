@@ -4,9 +4,12 @@
 (function (root) {
   'use strict';
   const APP = {
-    version: '1.39.1',
+    version: '1.39.2',
     build: '2026-12-19',
     changelog: [
+      { version: '1.39.2', items: [
+        'Botão de configurações mais claro: ícone de engrenagem, rótulo "Ajustes", contorno branco e reação ao toque.'
+      ] },
       { version: '1.39.1', items: [
         'Detalhes dourados trocados por branco: arco do cabeçalho, barras dos títulos, botão Nova digitalização, filtro ativo, etapas da revisão e disparador da câmera.'
       ] },

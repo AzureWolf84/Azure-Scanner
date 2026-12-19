@@ -1,5 +1,8 @@
 # Histórico de versões
 
+## 1.39.2
+- Botão de configurações mais claro: ícone de engrenagem, rótulo "Ajustes", contorno branco e reação ao toque.
+
 ## 1.39.1
 - Detalhes dourados trocados por branco: arco do cabeçalho, barras dos títulos, botão Nova digitalização, filtro ativo, etapas da revisão e disparador da câmera.
 
