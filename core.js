@@ -264,7 +264,8 @@
     const offsets = [];
     const push = (b) => { chunks.push(b); len += b.length; };
     const pushStr = (s) => push(strBytes(s));
-    pushStr('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+    // AESV3 (AES-256, R6) só existe a partir do PDF 2.0 (ISO 32000-2); sem senha mantém 1.4
+    pushStr((opts && opts.encryptNum ? '%PDF-2.0' : '%PDF-1.4') + '\n%\xE2\xE3\xCF\xD3\n');
     let maxNum = 0;
     for (const o of layout.objs) {
       maxNum = Math.max(maxNum, o.num);

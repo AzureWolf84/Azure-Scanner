@@ -4,9 +4,16 @@
 (function (root) {
   'use strict';
   const APP = {
-    version: '1.37.0',
-    build: '2026-11-28',
+    version: '1.37.1',
+    build: '2026-12-19',
     changelog: [
+      { version: '1.37.1', items: [
+        'Correções: a rotação da página só altera o contorno depois que a imagem gira; contornos alternativos giram junto com a imagem.',
+        'Arrastar os cantos não é mais sobrescrito pela detecção automática que termina depois.',
+        'Unir páginas agora preserva anotações, carimbos e assinaturas.',
+        'PDF com senha (AES-256) declara cabeçalho PDF 2.0; falha do worker não quebra mais o fluxo da foto.',
+        'Miniaturas da biblioteca não vazam mais memória; a opção de OCR respeita a escolha do usuário; a nitidez invalida o cache da página renderizada.'
+      ] },
       { version: '1.37.0', items: [
         'Captura sem pausa: a foto fica no worker; pré-visualização, recorte, rotação e detecção são feitos fora da tela.',
         'Detecção da folha usa a foto guardada no worker, sem copiar a imagem inteira para a tela principal.'

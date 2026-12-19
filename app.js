@@ -3,6 +3,8 @@
   'use strict';
 
   const $ = (sel) => document.querySelector(sel);
+  // escolha explícita do usuário no toggle de OCR (null = ainda não escolheu, usa o padrão)
+  let ocrUserChoice = null;
   const FILTER_LABELS = { auto: 'Automático', original: 'Cor original', gray: 'Cinza', bw: 'Preto e branco', contrast: 'Contraste' };
 
   const APP_INFO = window.AZURE_SCANNER_VERSION;
@@ -180,7 +182,12 @@
       const img = document.createElement('img');
       img.className = 'doc-thumb';
       img.alt = '';
-      img.src = URL.createObjectURL(d.thumb);
+      const thumbUrl = URL.createObjectURL(d.thumb);
+      // a URL só precisa existir até a imagem carregar; liberar depois evita vazamento a cada renderização
+      const releaseThumb = () => URL.revokeObjectURL(thumbUrl);
+      img.addEventListener('load', releaseThumb, { once: true });
+      img.addEventListener('error', releaseThumb, { once: true });
+      img.src = thumbUrl;
       li.appendChild(img);
     }
     const name = document.createElement('div');
@@ -710,6 +717,7 @@
     const img = lazyImage(c, W, H);
     img.cacheId = 'cap' + Date.now();
     img.ready = createImageBitmap(c).then((b) => Heavy.cachePut(img.cacheId, b));
+    img.ready.catch(() => {}); // o erro é tratado onde 'ready' é aguardado; isto só evita rejeição sem tratador
     openReview(img, false, preset);
   }
 
@@ -730,6 +738,7 @@
     const img = lazyImage(c, c.width, c.height);
     img.cacheId = 'imp' + Date.now();
     img.ready = createImageBitmap(c).then((b) => Heavy.cachePut(img.cacheId, b));
+    img.ready.catch(() => {}); // o erro é tratado onde 'ready' é aguardado; isto só evita rejeição sem tratador
     return img;
   }
 
@@ -791,6 +800,8 @@
         worker = null;
         for (const [id, p] of pending) {
           pending.delete(id);
+          // operações de cache: os pixels da foto moravam só no worker, então não há o que refazer
+          if (p.cache) { p.reject(new Error('Foto não está mais disponível.')); continue; }
           try { p.resolve(Core[p.fn](...p.args)); } catch (err) { p.reject(err); }
         }
       };
@@ -817,7 +828,7 @@
       }
       return new Promise((resolve, reject) => {
         const id = ++seq;
-        pending.set(id, { resolve, reject, fn: 'cachePut', args: [] });
+        pending.set(id, { resolve, reject, fn: 'cachePut', args: [], cache: true });
         worker.postMessage({ id, op: 'cachePut', cacheId, bitmap }, [bitmap]);
       });
     }
@@ -837,7 +848,7 @@
       }
       return new Promise((resolve, reject) => {
         const id = ++seq;
-        pending.set(id, { resolve, reject, fn: 'cacheRun', args: [] });
+        pending.set(id, { resolve, reject, fn: 'cacheRun', args: [], cache: true });
         worker.postMessage({ id, op: 'cacheRun', cacheId, fn, args, replace: !!o.replace });
       });
     }
@@ -906,7 +917,8 @@
       if (state.current !== cur || cur.img !== imgRef) return;
       cur.candidates = list;
       cur.auto = list.length > 0;
-      if (list.length) cur.quad = list[0].map((p) => p.slice());
+      // não sobrescreve os cantos que o usuário já arrastou enquanto a detecção rodava
+      if (list.length && !cur.touched) cur.quad = list[0].map((p) => p.slice());
       setReviewStatus(cur.auto);
       drawReview();
       renderCandidates();
@@ -997,6 +1009,7 @@
       });
       if (bd <= r) {
         cur.drag = best;
+        cur.touched = true;
         canvas.setPointerCapture(e.pointerId);
         e.preventDefault();
         drawMagnifier(p[0], p[1], e.clientX, e.clientY);
@@ -1393,6 +1406,32 @@
   }
 
   /** Frente e verso: junta a página i com a seguinte, uma em cima da outra, numa única folha. */
+  /**
+   * Leva anotações de uma página para o espaço da imagem empilhada (W x H), onde a página
+   * ocupa pw x ph a partir de (ox, oy). Coordenadas são frações da página, então cada eixo
+   * é remapeado separadamente. Assinaturas viram traços (já posicionadas em coordenadas de
+   * página). Tamanho de texto e espessura de traço seguem a escala de x, que é a base do
+   * desenho em drawStrokes/drawStamp.
+   */
+  function mapAnnotsToStack(items, pw, ph, ox, oy, W, H) {
+    const tx = (u) => (ox + u * pw) / W;
+    const ty = (v) => (oy + v * ph) / H;
+    const sx = pw / W;
+    const out = [];
+    for (const it of items || []) {
+      if (Core.isStamp(it)) {
+        out.push(Object.assign({}, it, { x: tx(it.x), y: ty(it.y), size: it.size * sx }));
+        continue;
+      }
+      const parts = it.sigItem ? Core.placeSignature(it, it.x, it.y, it.w) : [it];
+      for (const s of parts) {
+        if (!Array.isArray(s.points)) continue;
+        out.push({ color: s.color, width: s.width * sx, points: s.points.map((q) => [tx(q[0]), ty(q[1])]) });
+      }
+    }
+    return out;
+  }
+
   async function mergeWithNext(i) {
     const first = state.session[i], second = state.session[i + 1];
     if (!first || !second) return;
@@ -1433,7 +1472,10 @@
         shadows: first.shadows,
         restore: first.restore,
         tone: first.tone,
-        strokes: [],
+        strokes: [
+          ...mapAnnotsToStack(first.strokes, first.orig.w, first.orig.h, Math.round((stacked.w - first.orig.w) / 2), 0, stacked.w, stacked.h),
+          ...mapAnnotsToStack(second.strokes, second.orig.w, second.orig.h, Math.round((stacked.w - second.orig.w) / 2), stacked.h - second.orig.h, stacked.w, stacked.h)
+        ],
         rendered: null
       });
       persistDraft();
@@ -1471,7 +1513,9 @@
   /** Aplica borracha e filtro da página e codifica em JPEG (cache em page.rendered). */
   async function renderPage(page, profile) {
     const prof = profile || Core.PDF_PROFILES.padrao;
-    if (page.rendered && page.renderedKey === prof.maxSide) return page.rendered;
+    // a chave inclui a nitidez: mudar o ajuste global precisa invalidar a versão renderizada
+    const renderKey = prof.maxSide + ':' + JSON.stringify(sharpenAmount());
+    if (page.rendered && page.renderedKey === renderKey) return page.rendered;
     const bmp = await createImageBitmap(blobFromBytes(page.orig.jpeg, 'image/jpeg'));
     const c = document.createElement('canvas');
     c.width = bmp.width;
@@ -1493,7 +1537,7 @@
     }
     const jpeg = await encodeJpeg(canvas, prof.quality);
     page.rendered = { jpeg, w: canvas.width, h: canvas.height };
-    page.renderedKey = prof.maxSide;
+    page.renderedKey = renderKey;
     return page.rendered;
   }
 
@@ -1917,7 +1961,8 @@
     } catch (e) { /* sem Cache Storage: nenhum idioma disponível */ }
     const any = sel.options.length > 0;
     toggle.disabled = !any;
-    toggle.checked = any;
+    // respeita a escolha do usuário (desmarcar o OCR continua valendo ao reabrir o diálogo)
+    toggle.checked = any && (ocrUserChoice === null ? true : ocrUserChoice);
     sel.disabled = !any;
     hint.textContent = any ? '' : I18N.t('save.ocrHint');
   }
@@ -1986,7 +2031,7 @@
     $('#btnBulkOrganize').addEventListener('click', bulkOrganize);
     $('#btnBulkTrash').addEventListener('click', bulkTrash);
     $('#btnRedetect').addEventListener('click', () => {
-      if (state.current) findQuad(state.current);
+      if (state.current) { state.current.touched = false; findQuad(state.current); }
     });
     $('#btnCancelReview').addEventListener('click', cancelReview);
 
@@ -2072,7 +2117,7 @@
       processImportQueue();
     });
 
-    $('#ocrToggle').addEventListener('change', (e) => { $('#ocrLang').disabled = !e.target.checked; });
+    $('#ocrToggle').addEventListener('change', (e) => { ocrUserChoice = e.target.checked; $('#ocrLang').disabled = !e.target.checked; });
     $('#btnSettings').addEventListener('click', openSettings);
     $('#btnSettingsBack').addEventListener('click', () => { show('home'); renderLibrary(); });
     $('#langSelect').addEventListener('change', (e) => applyLanguage(e.target.value));
@@ -2221,10 +2266,23 @@
   async function rotateCurrent(dir) {
     const cur = state.current;
     if (!cur) return;
-    cur.quad = Core.rotateQuad(cur.quad, cur.img.w, cur.img.h, dir);
+    // contornos e candidatos são calculados, mas só gravados depois que a imagem girou com sucesso
+    const w0 = cur.img.w, h0 = cur.img.h;
+    const newQuad = Core.rotateQuad(cur.quad, w0, h0, dir);
+    const newCandidates = cur.candidates && cur.candidates.length
+      ? cur.candidates.map((q) => Core.rotateQuad(q, w0, h0, dir))
+      : cur.candidates;
+    const commitQuad = () => { cur.quad = newQuad; cur.candidates = newCandidates; };
     if (cur.img.cacheId) {
-      await cur.img.ready;
-      const d = await Heavy.cacheRun('rotate90', cur.img.cacheId, [dir], { replace: true });
+      let d;
+      try {
+        await cur.img.ready;
+        d = await Heavy.cacheRun('rotate90', cur.img.cacheId, [dir], { replace: true });
+      } catch (e) {
+        toast('Não foi possível girar a página.');
+        return;
+      }
+      commitQuad();
       const oldC = cur.img.canvas;
       const rc = document.createElement('canvas');
       rc.width = d.w;
@@ -2240,6 +2298,7 @@
       cur.bitmap = rc;
     } else {
       const r = Core.rotate90(cur.img.data, cur.img.w, cur.img.h, dir);
+      commitQuad();
       cur.img = { data: r.data, w: r.w, h: r.h };
       cur.bitmap = canvasFromRGBA(cur.img);
     }

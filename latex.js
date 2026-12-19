@@ -105,10 +105,10 @@
     const nw = Math.max(1, Math.min(W, Math.round(img.w * scale)));
     const out = new Float32Array(H * W).fill(1); // branco
     for (let y = 0; y < nh; y++) {
-      const sy = Math.min(img.h - 1, (y + 0.5) / scale - 0.5);
+      const sy = Math.max(0, Math.min(img.h - 1, (y + 0.5) / scale - 0.5));
       const y0 = Math.max(0, Math.floor(sy)), y1 = Math.min(img.h - 1, y0 + 1), ty = sy - y0;
       for (let x = 0; x < nw; x++) {
-        const sx = Math.min(img.w - 1, (x + 0.5) / scale - 0.5);
+        const sx = Math.max(0, Math.min(img.w - 1, (x + 0.5) / scale - 0.5));
         const x0 = Math.max(0, Math.floor(sx)), x1 = Math.min(img.w - 1, x0 + 1), tx = sx - x0;
         const a = gray[y0 * img.w + x0], b = gray[y0 * img.w + x1];
         const c = gray[y1 * img.w + x0], d = gray[y1 * img.w + x1];
