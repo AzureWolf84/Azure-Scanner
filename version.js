@@ -4,9 +4,12 @@
 (function (root) {
   'use strict';
   const APP = {
-    version: '1.39.4',
+    version: '1.39.5',
     build: '2026-12-19',
     changelog: [
+      { version: '1.39.5', items: [
+        'Título ilustrado ocupando quase toda a largura do cabeçalho; botão Ajustes em bloco (ícone com rótulo embaixo).'
+      ] },
       { version: '1.39.4', items: [
         'Título ilustrado maior e sem cortes; cabeçalho nas mesmas cores da imagem; botão Ajustes mais compacto.'
       ] },

@@ -1,5 +1,8 @@
 # Histórico de versões
 
+## 1.39.5
+- Título ilustrado ocupando quase toda a largura do cabeçalho; botão Ajustes em bloco (ícone com rótulo embaixo).
+
 ## 1.39.4
 - Título ilustrado maior e sem cortes; cabeçalho nas mesmas cores da imagem; botão Ajustes mais compacto.
 
