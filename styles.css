@@ -611,3 +611,19 @@ header.topbar .settings-btn:active {
   .brand h1 { font-size: 1.08rem; padding-left: 9px; }
   header.topbar .settings-btn { padding: 0 11px 0 9px !important; gap: 5px; font-size: .85rem; }
 }
+
+/* título em imagem (robô + "Azure Scanner"): ocupa o espaço livre e encolhe em telas estreitas */
+.sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+header.topbar .brand { flex: 1 1 auto; min-width: 0; }
+.brand h1.brand-title {
+  flex: 1 1 auto; min-width: 0; margin: 0; padding-left: 10px; line-height: 0;
+  font-size: 0; text-shadow: none;
+}
+.title-banner {
+  display: block; height: auto; width: 100%; max-width: 290px; max-height: 62px; object-fit: contain; object-position: left center;
+  /* bordas esmaecidas para a faixa do anexo se fundir ao cabeçalho, sem retângulo visível */
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 6%, #000 92%, transparent 100%), linear-gradient(180deg, transparent 0, #000 12%, #000 88%, transparent 100%);
+  -webkit-mask-composite: source-in; mask-composite: intersect;
+  mask-image: linear-gradient(90deg, transparent 0, #000 6%, #000 92%, transparent 100%), linear-gradient(180deg, transparent 0, #000 12%, #000 88%, transparent 100%);
+}
+@media (max-width: 380px) { .brand h1.brand-title { padding-left: 8px; } }

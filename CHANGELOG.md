@@ -1,5 +1,8 @@
 # Histórico de versões
 
+## 1.39.3
+- Cabeçalho com o título ilustrado (robô e "Azure Scanner") no lugar do nome em texto.
+
 ## 1.39.2
 - Botão de configurações mais claro: ícone de engrenagem, rótulo "Ajustes", contorno branco e reação ao toque.
 

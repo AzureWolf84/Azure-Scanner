@@ -4,9 +4,12 @@
 (function (root) {
   'use strict';
   const APP = {
-    version: '1.39.2',
+    version: '1.39.3',
     build: '2026-12-19',
     changelog: [
+      { version: '1.39.3', items: [
+        'Cabeçalho com o título ilustrado (robô e "Azure Scanner") no lugar do nome em texto.'
+      ] },
       { version: '1.39.2', items: [
         'Botão de configurações mais claro: ícone de engrenagem, rótulo "Ajustes", contorno branco e reação ao toque.'
       ] },
