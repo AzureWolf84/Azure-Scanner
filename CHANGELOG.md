@@ -1,5 +1,8 @@
 # Histórico de versões
 
+## 1.39.6
+- A faixa ilustrada (robô e título) agora é o próprio fundo da barra superior: sem emendas, com a onda branca como borda.
+
 ## 1.39.5
 - Título ilustrado ocupando quase toda a largura do cabeçalho; botão Ajustes em bloco (ícone com rótulo embaixo).
 

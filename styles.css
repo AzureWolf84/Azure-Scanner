@@ -659,3 +659,25 @@ header.topbar .settings-btn svg { width: 24px; height: 24px; }
   header.topbar .settings-btn { width: 54px !important; height: 54px !important; min-height: 54px !important; font-size: .64rem !important; }
   header.topbar .settings-btn svg { width: 22px; height: 22px; }
 }
+
+/* =====================================================================
+   CABEÇALHO COM A FAIXA ILUSTRADA COMO FUNDO
+   O robô e o título fazem parte do fundo da barra: não há imagem sobreposta,
+   então não há emenda. A altura acompanha a largura da tela para o título
+   (que termina a 4,16 alturas da borda esquerda) nunca ficar sob o botão.
+   A onda branca é a borda inferior da faixa.
+   ===================================================================== */
+header.topbar {
+  --bh: min(calc((100vw - 74px) / 4.16), 108px);
+  height: var(--bh) !important; min-height: var(--bh) !important;
+  padding: 6px 8px 0 0 !important; align-items: flex-start !important;
+  background: url('title-band.webp') 0 0 / auto var(--bh) no-repeat, linear-gradient(180deg, #001774 0%, #001f86 40%, #002597 75%, #002eae 100%) !important;
+  box-shadow: none !important;
+}
+header.topbar .brand { flex: 1 1 auto; }
+header.topbar .settings-btn { width: 54px !important; height: 50px !important; min-height: 50px !important; margin: 0 !important; border-radius: 14px !important; font-size: .66rem !important; }
+header.topbar .settings-btn svg { width: 22px; height: 22px; }
+@media (max-width: 380px) {
+  header.topbar .settings-btn { width: 50px !important; height: 44px !important; min-height: 44px !important; font-size: .6rem !important; gap: 1px !important; }
+  header.topbar .settings-btn svg { width: 19px; height: 19px; }
+}
