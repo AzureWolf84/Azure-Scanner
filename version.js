@@ -4,9 +4,12 @@
 (function (root) {
   'use strict';
   const APP = {
-    version: '1.39.6',
+    version: '1.39.7',
     build: '2026-12-19',
     changelog: [
+      { version: '1.39.7', items: [
+        'Barra superior: removida a listra vertical; as listras de luz seguem todas no mesmo ângulo diagonal.'
+      ] },
       { version: '1.39.6', items: [
         'A faixa ilustrada (robô e título) agora é o próprio fundo da barra superior: sem emendas, com a onda branca como borda.'
       ] },

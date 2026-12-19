@@ -1,5 +1,8 @@
 # Histórico de versões
 
+## 1.39.7
+- Barra superior: removida a listra vertical; as listras de luz seguem todas no mesmo ângulo diagonal.
+
 ## 1.39.6
 - A faixa ilustrada (robô e título) agora é o próprio fundo da barra superior: sem emendas, com a onda branca como borda.
 
