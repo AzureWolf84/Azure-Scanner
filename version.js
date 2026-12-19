@@ -4,9 +4,12 @@
 (function (root) {
   'use strict';
   const APP = {
-    version: '1.39.3',
+    version: '1.39.4',
     build: '2026-12-19',
     changelog: [
+      { version: '1.39.4', items: [
+        'Título ilustrado maior e sem cortes; cabeçalho nas mesmas cores da imagem; botão Ajustes mais compacto.'
+      ] },
       { version: '1.39.3', items: [
         'Cabeçalho com o título ilustrado (robô e "Azure Scanner") no lugar do nome em texto.'
       ] },

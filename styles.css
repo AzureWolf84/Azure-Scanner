@@ -627,3 +627,20 @@ header.topbar .brand { flex: 1 1 auto; min-width: 0; }
   mask-image: linear-gradient(90deg, transparent 0, #000 6%, #000 92%, transparent 100%), linear-gradient(180deg, transparent 0, #000 12%, #000 88%, transparent 100%);
 }
 @media (max-width: 380px) { .brand h1.brand-title { padding-left: 8px; } }
+
+/* título ilustrado sem o ícone pequeno: ocupa toda a largura livre e fica maior */
+header.topbar { padding-top: 10px !important; padding-left: 12px !important; padding-right: 12px !important; }
+header.topbar .brand { gap: 0; }
+.brand h1.brand-title { border-left: 0 !important; padding-left: 0 !important; }
+.title-banner {
+  max-width: 340px; max-height: 74px; width: 100%;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 3%, #000 90%, transparent 100%), linear-gradient(180deg, transparent 0, #000 8%, #000 90%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 3%, #000 90%, transparent 100%), linear-gradient(180deg, transparent 0, #000 8%, #000 90%, transparent 100%);
+}
+header.topbar .settings-btn { height: 40px !important; min-height: 40px !important; padding: 0 12px 0 10px !important; font-size: .88rem; margin-left: 8px; }
+header.topbar .settings-btn svg { width: 20px; height: 20px; }
+@media (max-width: 380px) {
+  header.topbar .settings-btn { padding: 0 10px 0 8px !important; font-size: .82rem; gap: 5px; }
+}
+/* fundo do cabeçalho nas mesmas cores da faixa do título, para a imagem não parecer um adesivo */
+header.topbar { background: linear-gradient(100deg, #00124f 0%, #001560 45%, #011c78 70%, #0a3aa8 100%) !important; }

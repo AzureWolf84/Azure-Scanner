@@ -1,5 +1,8 @@
 # Histórico de versões
 
+## 1.39.4
+- Título ilustrado maior e sem cortes; cabeçalho nas mesmas cores da imagem; botão Ajustes mais compacto.
+
 ## 1.39.3
 - Cabeçalho com o título ilustrado (robô e "Azure Scanner") no lugar do nome em texto.
 
