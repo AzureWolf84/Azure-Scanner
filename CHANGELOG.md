@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 1.38.1
+- Remover dedos e mãos só age em manchas sólidas que entram pela borda da página; papel bege, cartões e fotos no documento não são mais manchados.
+- A pré-visualização aplica a remoção de dedos, igual à página confirmada.
+
 ## 1.38.0
 - Contorno da folha refinado na resolução real da foto (precisão de ~1 px, antes ~14 px em fotos de 12 MP).
 - A foto capturada é sempre conferida: o contorno da câmera ao vivo vira só ponto de partida.

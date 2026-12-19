@@ -1150,6 +1150,9 @@
    * pela média dos vizinhos que não são pele, numa janela 7x7. Pixels sem vizinho limpo ficam.
    */
   Core.removeSkin = function (rgba, w, h) {
+    // Só remove o que tem forma de dedo: mancha sólida de tom de pele que entra pela borda
+    // da página recortada (quem segura a folha cobre a margem). Pixels soltos com cor parecida
+    // (papel bege ou envelhecido, cartões, fotos de pessoas no documento) ficam intactos.
     const n = w * h;
     const out = new Uint8ClampedArray(n * 4);
     out.set(rgba.subarray(0, n * 4));
@@ -1160,23 +1163,68 @@
       const cr = 128 + 0.5 * r - 0.4187 * g - 0.0813 * b;
       skin[j] = (cb >= 77 && cb <= 127 && cr >= 133 && cr <= 173 && r > g && r > 95) ? 1 : 0;
     }
-    // busca em anéis crescentes (3, 6, 9, 12 px) até achar vizinhos que não são pele
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const j = y * w + x;
-      if (!skin[j]) continue;
-      for (const R of [3, 6, 9, 12]) {
-        let sr = 0, sg = 0, sb = 0, c = 0;
-        for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
-          const xx = x + dx, yy = y + dy;
-          if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
-          const k = yy * w + xx;
-          if (skin[k]) continue;
+    // abertura morfológica (erosão + dilatação) com janela proporcional ao tamanho:
+    // ruído e textura somem, regiões sólidas ficam
+    const rr = Math.max(1, Math.round(Math.max(w, h) / 600));
+    const W1 = w + 1;
+    const integ = (m) => {
+      const I = new Uint32Array(W1 * (h + 1));
+      for (let y = 0; y < h; y++) {
+        let row = 0;
+        for (let x = 0; x < w; x++) { row += m[y * w + x]; I[(y + 1) * W1 + x + 1] = I[y * W1 + x + 1] + row; }
+      }
+      return I;
+    };
+    const boxSum = (I, x, y, r) => {
+      const x0 = Math.max(0, x - r), y0 = Math.max(0, y - r), x1 = Math.min(w - 1, x + r), y1 = Math.min(h - 1, y + r);
+      return { s: I[(y1 + 1) * W1 + x1 + 1] - I[y0 * W1 + x1 + 1] - I[(y1 + 1) * W1 + x0] + I[y0 * W1 + x0], a: (x1 - x0 + 1) * (y1 - y0 + 1) };
+    };
+    const Is = integ(skin);
+    const er = new Uint8Array(n);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const b = boxSum(Is, x, y, rr); er[y * w + x] = b.s === b.a ? 1 : 0; }
+    const Ie = integ(er);
+    const mask = new Uint8Array(n);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) mask[y * w + x] = boxSum(Ie, x, y, rr).s > 0 ? 1 : 0;
+    // componentes conexos; fica só o que toca a borda, é compacto e não é a página inteira
+    const label = new Int32Array(n).fill(-1);
+    const stack = new Int32Array(n);
+    let filled = 0;
+    for (let start = 0; start < n; start++) {
+      if (!mask[start] || label[start] >= 0) continue;
+      let sp = 0, cnt = 0, touches = false;
+      let bx0 = w, by0 = h, bx1 = -1, by1 = -1;
+      const members = [];
+      stack[sp++] = start; label[start] = start;
+      while (sp) {
+        const j = stack[--sp];
+        members.push(j);
+        cnt++;
+        const x = j % w, y = (j / w) | 0;
+        if (x === 0 || y === 0 || x === w - 1 || y === h - 1) touches = true;
+        if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y;
+        if (x > 0 && mask[j - 1] && label[j - 1] < 0) { label[j - 1] = start; stack[sp++] = j - 1; }
+        if (x < w - 1 && mask[j + 1] && label[j + 1] < 0) { label[j + 1] = start; stack[sp++] = j + 1; }
+        if (y > 0 && mask[j - w] && label[j - w] < 0) { label[j - w] = start; stack[sp++] = j - w; }
+        if (y < h - 1 && mask[j + w] && label[j + w] < 0) { label[j + w] = start; stack[sp++] = j + w; }
+      }
+      const density = cnt / ((bx1 - bx0 + 1) * (by1 - by0 + 1));
+      if (!touches || cnt < 0.0005 * n || cnt > 0.15 * n || density < 0.3) continue;
+      // cor de preenchimento: média dos pixels sem pele numa faixa em volta da mancha
+      const pad = 3 * rr + 2;
+      let sr = 0, sg = 0, sb = 0, c = 0;
+      for (let y = Math.max(0, by0 - pad); y <= Math.min(h - 1, by1 + pad); y++) {
+        for (let x = Math.max(0, bx0 - pad); x <= Math.min(w - 1, bx1 + pad); x++) {
+          const k = y * w + x;
+          if (skin[k] || label[k] === start) continue;
           sr += rgba[k * 4]; sg += rgba[k * 4 + 1]; sb += rgba[k * 4 + 2]; c++;
         }
-        if (c) { out[j * 4] = sr / c; out[j * 4 + 1] = sg / c; out[j * 4 + 2] = sb / c; break; }
       }
+      if (!c) continue;
+      sr /= c; sg /= c; sb /= c;
+      for (const j of members) { const o = j * 4; out[o] = sr; out[o + 1] = sg; out[o + 2] = sb; }
+      filled += members.length;
     }
-    return { data: out, w, h, skinPixels: skin.reduce((a, v) => a + v, 0) };
+    return { data: out, w, h, skinPixels: filled };
   };
 
   /** Perfis de saída do PDF: lado máximo em pixels e qualidade JPEG. */

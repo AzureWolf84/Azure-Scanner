@@ -28,13 +28,26 @@ function ok(c, m) { if (c) passes++; else { fails++; console.log('FALHA:', m); }
   const W = 60, H = 60;
   const d = new Uint8ClampedArray(W * H * 4);
   for (let i = 0; i < d.length; i += 4) { d[i] = 235; d[i + 1] = 235; d[i + 2] = 230; d[i + 3] = 255; }
-  for (let y = 20; y < 40; y++) for (let x = 20; x < 40; x++) { const o = (y * W + x) * 4; d[o] = 225; d[o + 1] = 160; d[o + 2] = 120; }
+  // dedo entrando pela borda esquerda da página
+  for (let y = 20; y < 40; y++) for (let x = 0; x < 20; x++) { const o = (y * W + x) * 4; d[o] = 225; d[o + 1] = 160; d[o + 2] = 120; }
   const r = Core.removeSkin(d, W, H);
-  const o = (30 * W + 30) * 4;
+  const o = (30 * W + 10) * 4;
   ok(r.skinPixels > 0, 'pele detectada na região');
   ok(r.data[o] > 200 && r.data[o + 1] > 200, `pele trocada pela cor do papel (${r.data[o]},${r.data[o + 1]})`);
   const p = (5 * W + 5) * 4;
   ok(r.data[p] === 235, 'papel fora da região permanece igual');
+}
+// 2b) Região bege no meio da página (cartão, papel envelhecido) com ruído não é tocada
+{
+  const W = 120, H = 120; const d = new Uint8ClampedArray(W * H * 4);
+  let s = 5; const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const card = x > 15 && x < 105 && y > 15 && y < 105;
+    const o = (y * W + x) * 4, nz = () => (rnd() - 0.5) * 24;
+    d[o] = (card ? 214 : 238) + nz(); d[o + 1] = (card ? 206 : 236) + nz(); d[o + 2] = (card ? 184 : 245) + nz(); d[o + 3] = 255;
+  }
+  const r = Core.removeSkin(d, W, H);
+  ok(r.skinPixels === 0 && r.data.every((v, i) => v === d[i]), 'cartão bege no meio da página fica intacto');
 }
 // 3) Papel sem pele não muda
 {

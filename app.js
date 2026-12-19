@@ -1094,7 +1094,9 @@
     btn.disabled = true;
     try {
       await new Promise((r) => setTimeout(r, 30));
-      const small = await warpForCurrent(cur, 900);
+      let small = await warpForCurrent(cur, 900);
+      // a prévia aplica a remoção de dedos também, como a página confirmada (senão a prévia engana)
+      if (removeSkinOn()) small = Core.removeSkin(small.data, small.w, small.h);
       const out = processPixels(small, cur.filter, cur.shadows, cur.restore, cur.tone);
       const c = $('#previewCanvas');
       c.width = out.w;
