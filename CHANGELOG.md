@@ -1,5 +1,8 @@
 # Histórico de versões
 
+## 1.39.1
+- Detalhes dourados trocados por branco: arco do cabeçalho, barras dos títulos, botão Nova digitalização, filtro ativo, etapas da revisão e disparador da câmera.
+
 ## 1.39.0
 - Novo visual marinho e ouro: cabeçalho com arco dourado, cartões de vidro com borda azul luminosa e botões em pílula com brilho.
 - Nova digitalização em dourado; Confirmar página em verde; filtro ativo em dourado.

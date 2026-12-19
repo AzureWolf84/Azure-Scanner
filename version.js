@@ -4,9 +4,12 @@
 (function (root) {
   'use strict';
   const APP = {
-    version: '1.39.0',
+    version: '1.39.1',
     build: '2026-12-19',
     changelog: [
+      { version: '1.39.1', items: [
+        'Detalhes dourados trocados por branco: arco do cabeçalho, barras dos títulos, botão Nova digitalização, filtro ativo, etapas da revisão e disparador da câmera.'
+      ] },
       { version: '1.39.0', items: [
         'Novo visual marinho e ouro: cabeçalho com arco dourado, cartões de vidro com borda azul luminosa e botões em pílula com brilho.',
         'Nova digitalização em dourado; Confirmar página em verde; filtro ativo em dourado.'

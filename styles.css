@@ -202,7 +202,7 @@ button:focus-visible, label.secondary:focus-within, input:focus-visible {
 .live-overlay { position: absolute; left: 0; top: 0; touch-action: manipulation; }
 .camera-wrap { position: relative; }
 
-.focus-ring { position: absolute; width: 72px; height: 72px; margin: -36px 0 0 -36px; border: 2px solid #ffd54f; border-radius: 50%; pointer-events: none; animation: focus-pulse .9s ease-out forwards; }
+.focus-ring { position: absolute; width: 72px; height: 72px; margin: -36px 0 0 -36px; border: 2px solid #ffffff; border-radius: 50%; pointer-events: none; animation: focus-pulse .9s ease-out forwards; }
 @keyframes focus-pulse { from { transform: scale(1.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 .cam-controls { display: flex; flex-wrap: wrap; gap: 12px; margin: 10px 0; align-items: flex-end; }
 .cam-select { flex: 1 1 200px; }
@@ -435,9 +435,9 @@ header.topbar { display: flex; align-items: center; justify-content: space-betwe
 header.topbar .icon-btn { margin: 0 0 0 auto; flex: none; }
 
 /* =====================================================================
-   IDENTIDADE: MARINHO E OURO
+   IDENTIDADE: MARINHO E BRANCO
    Azul-marinho profundo com brilho azul-royal, cartões de vidro com borda
-   luminosa, botões em pílula com reflexo, dourado para a ação principal e
+   luminosa, botões em pílula com reflexo, branco para a ação principal e
    para destaques, verde para concluir. Vem por último e prevalece sobre os
    temas anteriores. A tela de abertura não muda.
    ===================================================================== */
@@ -450,8 +450,8 @@ header.topbar .icon-btn { margin: 0 0 0 auto; flex: none; }
   --border: rgba(86, 152, 255, .62);
   --primary: #1f6bff;
   --primary-dark: #0e4fd4;
-  --accent: #ffd21f;
-  --gold-1: #ffe066; --gold-2: #ffc61a; --gold-3: #f0a500;
+  --accent: #ffffff;
+  --gold-1: #ffffff; --gold-2: #ffffff; --gold-3: #dbe6ff;
   --green-1: #5fe86a; --green-2: #22b33a; --green-3: #11882a;
   --navy-text: #0a1f52;
   --card-bg: linear-gradient(165deg, rgba(20, 60, 150, .90) 0%, rgba(9, 32, 92, .93) 55%, rgba(6, 22, 66, .95) 100%);
@@ -468,7 +468,7 @@ body::after {
     linear-gradient(180deg, rgba(4, 22, 70, .55) 0%, rgba(3, 16, 52, .82) 55%, rgba(2, 10, 36, .94) 100%) !important;
 }
 
-/* cabeçalho: faixa marinho→royal com arco dourado na base */
+/* cabeçalho: faixa marinho→royal com arco branco na base */
 header.topbar {
   position: sticky; overflow: visible;
   background: linear-gradient(115deg, #041a4f 0%, #0a2f86 55%, #0f43b8 100%) !important;
@@ -478,7 +478,7 @@ header.topbar {
 }
 header.topbar::after {
   content: ''; position: absolute; left: 0; right: 0; bottom: -2px; height: 22px; pointer-events: none;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 22' preserveAspectRatio='none'%3E%3Cpath d='M0 22 L0 14 Q120 0 230 10 T400 6 L400 22 Z' fill='%23031233'/%3E%3Cpath d='M0 14 Q120 0 230 10 T400 6' fill='none' stroke='%23ffc61a' stroke-width='3'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 22' preserveAspectRatio='none'%3E%3Cpath d='M0 22 L0 14 Q120 0 230 10 T400 6 L400 22 Z' fill='%23031233'/%3E%3Cpath d='M0 14 Q120 0 230 10 T400 6' fill='none' stroke='%23ffffff' stroke-width='3'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
 }
 .brand { gap: 12px; }
 .brand h1 {
@@ -508,7 +508,7 @@ h2 {
 .library .doc-name, .pages .page-title { color: #fff; font-weight: 700; }
 .library .doc-meta { color: var(--muted); }
 .folder { color: var(--gold-2) !important; }
-.tag { background: rgba(255, 198, 26, .14) !important; color: var(--gold-1) !important; border: 1px solid rgba(255, 198, 26, .35); }
+.tag { background: rgba(255, 255, 255, .12) !important; color: var(--gold-1) !important; border: 1px solid rgba(255, 255, 255, .35); }
 .library .empty { background: var(--card-bg) !important; color: var(--muted) !important; }
 
 /* botões: pílulas com reflexo */
@@ -529,12 +529,12 @@ button.secondary.danger, .library .danger { color: #ff8a8a !important; border-co
 button.ghost, .ghost { color: var(--gold-1) !important; }
 button:active:not(:disabled) { transform: translateY(1px) scale(.99); }
 
-/* ação principal da tela inicial: dourado (como o botão de destaque da referência) */
+/* ação principal da tela inicial: branco (como o botão de destaque da referência) */
 .hero-card .hero-scan, button.hero-scan {
   background: linear-gradient(180deg, var(--gold-1) 0%, var(--gold-2) 50%, var(--gold-3) 100%) !important;
-  color: var(--navy-text) !important; border: 1.5px solid rgba(255, 236, 150, .9) !important;
+  color: var(--navy-text) !important; border: 1.5px solid rgba(255, 255, 255, .95) !important;
   font-weight: 800 !important; font-size: 1.12rem !important; min-height: 58px !important; max-width: none !important;
-  box-shadow: var(--gloss), 0 8px 22px rgba(255, 190, 20, .35) !important;
+  box-shadow: var(--gloss), 0 8px 22px rgba(200, 225, 255, .35) !important;
 }
 .hero-icon { color: #fff; filter: drop-shadow(0 0 12px rgba(80, 150, 255, .95)); }
 
@@ -546,7 +546,7 @@ button:active:not(:disabled) { transform: translateY(1px) scale(.99); }
   box-shadow: var(--gloss), 0 8px 22px rgba(40, 200, 70, .4) !important;
 }
 
-/* chips: inativos em vidro azul; ativo em dourado */
+/* chips: inativos em vidro azul; ativo em branco */
 .chip {
   background: rgba(10, 36, 96, .85) !important; color: #fff !important;
   border: 1.5px solid rgba(86, 152, 255, .7) !important; border-radius: 999px !important; font-weight: 600;
@@ -554,8 +554,8 @@ button:active:not(:disabled) { transform: translateY(1px) scale(.99); }
 .chip[aria-pressed="true"], .chip.active,
 #camera .cam-filters .chip[aria-pressed="true"] {
   background: linear-gradient(180deg, var(--gold-1) 0%, var(--gold-2) 55%, var(--gold-3) 100%) !important;
-  color: var(--navy-text) !important; border-color: rgba(255, 236, 150, .9) !important;
-  box-shadow: var(--gloss), 0 0 16px rgba(255, 198, 26, .45) !important;
+  color: var(--navy-text) !important; border-color: rgba(255, 255, 255, .95) !important;
+  box-shadow: var(--gloss), 0 0 16px rgba(200, 225, 255, .55) !important;
 }
 
 /* campos */
@@ -569,17 +569,17 @@ button:focus-visible, label.secondary:focus-within, input:focus-visible, select:
   outline: 3px solid var(--gold-2) !important; outline-offset: 2px;
 }
 
-/* revisão: etapas com anel dourado na atual */
+/* revisão: etapas com anel branco na atual */
 .review-view, .viewer { background: var(--bg) !important; }
 .review-top { background: linear-gradient(115deg, #041a4f 0%, #0a2f86 100%) !important; border-bottom: 2px solid var(--gold-2) !important; }
 .review-stage { background: radial-gradient(ellipse at center, #0b2a72 0%, #031233 75%) !important; }
 .review-panel { border-radius: 22px 22px 0 0 !important; }
 .review-panel .review-steps::before { background: linear-gradient(90deg, var(--gold-2), #3d86ff); }
-.review-panel .step-num { background: #0a2a78; border-color: var(--gold-2); box-shadow: 0 0 12px rgba(255, 198, 26, .5); }
+.review-panel .step-num { background: #0a2a78; border-color: var(--gold-2); box-shadow: 0 0 12px rgba(200, 225, 255, .55); }
 .review-panel .step-lbl { color: var(--muted); }
 
-/* câmera: disparador com núcleo dourado */
-.cam-panel #btnCapture, #camera #btnCapture { background: #fff !important; border: 5px solid #0a2a78 !important; box-shadow: 0 0 0 3px var(--gold-2), 0 0 22px rgba(255, 198, 26, .45) !important; border-radius: 50% !important; }
+/* câmera: disparador com núcleo branco */
+.cam-panel #btnCapture, #camera #btnCapture { background: #fff !important; border: 5px solid #0a2a78 !important; box-shadow: 0 0 0 3px var(--gold-2), 0 0 22px rgba(200, 225, 255, .55) !important; border-radius: 50% !important; }
 .cam-panel #btnCapture::after, #camera #btnCapture::after { background: radial-gradient(circle at 35% 30%, var(--gold-1), var(--gold-2) 55%, var(--gold-3)) !important; }
 
 /* avisos */
