@@ -4,9 +4,14 @@
 (function (root) {
   'use strict';
   const APP = {
-    version: '1.46.0',
+    version: '1.47.0',
     build: '2026-12-20',
     changelog: [
+      { version: '1.47.0', items: [
+        'Perfis de digitalização: em Configurações, crie perfis com modelo de nome (ex.: NF_{data}_{seq}), pasta, qualidade do PDF e modo de salvamento (um PDF ou um por página).',
+        'Campos do nome: {data}, {hora}, {aaaa}, {mm}, {dd} e {seq} (contador de 3 dígitos por perfil). O contador só avança quando o documento é salvo com o nome sugerido, então editar o nome à mão não gasta número.',
+        'No diálogo de salvar, escolher o perfil preenche nome, pasta, qualidade e modo; o último perfil usado é lembrado.'
+      ] },
       { version: '1.46.0', items: [
         'Leitura de códigos ao salvar: código de barras (Code 128, EAN, ITF, Code 39), QR e Data Matrix das páginas são lidos e guardados no documento, com botão de copiar.',
         'Chave de acesso da NF-e/NFC-e: o app valida os 44 dígitos pelo dígito verificador (módulo 11) e mostra UF, mês/ano, CNPJ, número e série. Se o código não for lido, tenta achar a chave no texto do OCR.',

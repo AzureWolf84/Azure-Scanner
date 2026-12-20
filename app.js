@@ -1732,6 +1732,110 @@
     return blobFromBytes(await encodeJpeg(c, 0.8), 'image/jpeg');
   }
 
+  /* ---------- Perfis de digitalização ---------- */
+  const PROFILES_KEY = 'azure-scanner.profiles';
+  function loadProfiles() {
+    try {
+      const list = JSON.parse(localStorage.getItem(PROFILES_KEY) || '[]');
+      return (Array.isArray(list) ? list : []).map(Core.sanitizeProfile).filter(Boolean).slice(0, 20);
+    } catch (e) { return []; }
+  }
+  function storeProfiles(list) { localStorage.setItem(PROFILES_KEY, JSON.stringify(list.slice(0, 20))); }
+  function profileById(id) { return loadProfiles().find((p) => p.id === id) || null; }
+  let editingProfile = null;
+
+  function renderProfileList() {
+    const ul = $('#profileList');
+    ul.textContent = '';
+    for (const p of loadProfiles()) {
+      const li = document.createElement('li');
+      li.className = 'doc';
+      const t = document.createElement('div');
+      t.textContent = p.name + ' — ' + p.template + (p.folder ? ' · ' + p.folder : '');
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'secondary';
+      b.textContent = I18N.t('btn.rename');
+      b.addEventListener('click', () => openProfileDialog(p));
+      li.append(t, b);
+      ul.appendChild(li);
+    }
+  }
+
+  function openProfileDialog(p) {
+    editingProfile = p || null;
+    $('#pfName').value = p ? p.name : '';
+    $('#pfTemplate').value = p ? p.template : 'Documento_{data}_{seq}';
+    $('#pfFolder').value = p ? p.folder : '';
+    $('#pfPdf').value = p ? p.pdfProfile : 'padrao';
+    $('#pfMode').value = p ? p.mode : 'multi';
+    $('#pfSeq').value = p ? p.seq + 1 : 1;
+    $('#pfDelete').hidden = !p;
+    updateProfilePreview();
+    $('#profileDialog').hidden = false;
+    $('#pfName').focus();
+  }
+  function updateProfilePreview() {
+    const n = parseInt($('#pfSeq').value, 10);
+    const name = Core.expandName($('#pfTemplate').value, new Date(), Number.isFinite(n) && n > 0 ? n : 1);
+    $('#pfPreview').textContent = I18N.t('profiles.preview') + ' ' + (name || '—');
+  }
+  function saveProfileForm() {
+    const n = parseInt($('#pfSeq').value, 10);
+    const p = Core.sanitizeProfile({ id: editingProfile ? editingProfile.id : '', name: $('#pfName').value, template: $('#pfTemplate').value,
+      folder: $('#pfFolder').value, pdfProfile: $('#pfPdf').value, mode: $('#pfMode').value, seq: Number.isFinite(n) && n > 0 ? n - 1 : 0 });
+    if (!p || !Core.expandName(p.template, new Date(), 1)) { toast(I18N.t('profiles.invalid')); return; }
+    const list = loadProfiles();
+    const i = list.findIndex((x) => x.id === p.id);
+    if (i >= 0) list[i] = p; else if (list.length >= 20) { toast(I18N.t('profiles.limit')); return; } else list.push(p);
+    storeProfiles(list);
+    $('#profileDialog').hidden = true;
+    renderProfileList();
+  }
+  function deleteProfileForm() {
+    if (!editingProfile || !confirm(I18N.t('profiles.confirmDelete'))) return;
+    storeProfiles(loadProfiles().filter((p) => p.id !== editingProfile.id));
+    if (localStorage.getItem('azure-scanner.lastProfile') === editingProfile.id) localStorage.removeItem('azure-scanner.lastProfile');
+    $('#profileDialog').hidden = true;
+    renderProfileList();
+  }
+
+  /** Preenche o diálogo de salvar com o perfil escolhido; guarda o nome sugerido para só contar o número se ele não for alterado. */
+  let appliedProfile = null; // {id, name}
+  function applyScanProfile(id) {
+    const p = id ? profileById(id) : null;
+    appliedProfile = null;
+    if (!p) return;
+    const name = Core.expandName(p.template, new Date(), p.seq + 1);
+    $('#docName').value = name || stamp(new Date());
+    $('#docFolder').value = p.folder;
+    $('#pdfProfile').value = p.pdfProfile;
+    document.querySelector('input[name="mode"][value="' + p.mode + '"]').checked = true;
+    appliedProfile = { id: p.id, name: $('#docName').value };
+  }
+  function fillProfileSelect() {
+    const sel = $('#scanProfile');
+    sel.textContent = '';
+    const none = document.createElement('option');
+    none.value = '';
+    none.textContent = I18N.t('profiles.none');
+    sel.appendChild(none);
+    for (const p of loadProfiles()) {
+      const o = document.createElement('option');
+      o.value = p.id;
+      o.textContent = p.name;
+      sel.appendChild(o);
+    }
+    const last = localStorage.getItem('azure-scanner.lastProfile') || '';
+    sel.value = loadProfiles().some((p) => p.id === last) ? last : '';
+  }
+  function bumpProfileSeq(savedBase) {
+    if (!appliedProfile || savedBase !== appliedProfile.name) return; // nome editado à mão: não consome o número
+    const list = loadProfiles();
+    const p = list.find((x) => x.id === appliedProfile.id);
+    if (p) { p.seq += 1; storeProfiles(list); }
+  }
+
   function openSaveDialog() {
     if (!state.session.length) return;
     $('#docName').value = stamp(new Date());
@@ -1741,6 +1845,8 @@
     $('#pdfPassword').disabled = true;
     $('#printToggle').checked = false;
     document.querySelector('input[name="mode"][value="multi"]').checked = true;
+    fillProfileSelect();
+    applyScanProfile($('#scanProfile').value);
     $('#saveDialog').hidden = false;
     $('#docName').focus();
     refreshOcrControls();
@@ -1835,6 +1941,8 @@
         }
       }
       for (const d of docs) await saveDoc(d);
+      bumpProfileSeq(base);
+      if (appliedProfile) localStorage.setItem('azure-scanner.lastProfile', appliedProfile.id); else localStorage.removeItem('azure-scanner.lastProfile');
       clearThumbs();
       state.session = [];
       clearDraft();
@@ -2306,6 +2414,13 @@
     });
     $('#btnSaveConfirm').addEventListener('click', savePdf);
     $('#btnSaveCancel').addEventListener('click', closeSaveDialog);
+    $('#scanProfile').addEventListener('change', (e) => { localStorage.setItem('azure-scanner.lastProfile', e.target.value); applyScanProfile(e.target.value); });
+    $('#btnNewProfile').addEventListener('click', () => openProfileDialog(null));
+    $('#pfSave').addEventListener('click', saveProfileForm);
+    $('#pfDelete').addEventListener('click', deleteProfileForm);
+    $('#pfCancel').addEventListener('click', () => { $('#profileDialog').hidden = true; });
+    $('#pfTemplate').addEventListener('input', updateProfilePreview);
+    $('#pfSeq').addEventListener('input', updateProfilePreview);
 
     $('#importInput').addEventListener('change', (e) => {
       const files = Array.from(e.target.files || []).filter((f) => f.type.startsWith('image/'));
@@ -2792,6 +2907,7 @@
   }
 
   async function openSettings() {
+    renderProfileList();
     show('settings');
     $('#appVersion').textContent = APP_INFO.version;
     $('#appBuild').textContent = APP_INFO.build;

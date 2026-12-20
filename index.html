@@ -101,6 +101,10 @@
       <label class="radio toggle"><input id="livePreviewToggle" type="checkbox"> <span data-i18n="settings.livePreview">Pré-visualização tratada na câmera</span></label>
       <label class="field"><span data-i18n="settings.watermark">Marca d'água nas páginas (deixe vazio para não usar)</span>
         <input id="watermarkInput" type="text" maxlength="40" autocomplete="off" placeholder="Ex.: CONFIDENCIAL"></label>
+      <h2 data-i18n="profiles.title">Perfis de digitalização</h2>
+      <p class="hint" data-i18n="profiles.hint">Um perfil guarda nome automático, pasta, qualidade e modo de salvamento. Campos do nome: {data} {hora} {aaaa} {mm} {dd} {seq}.</p>
+      <ul id="profileList" class="library"></ul>
+      <button id="btnNewProfile" class="secondary" type="button" data-i18n="profiles.new">Novo perfil</button>
       <h2 data-i18n="settings.trash">Lixeira</h2>
       <p class="hint" data-i18n="settings.trashHint">Documentos excluídos ficam aqui por 30 dias.</p>
       <ul id="trashList" class="library"></ul>
@@ -265,9 +269,31 @@
       </div>
     </div>
   </div>
+  <div id="profileDialog" class="dialog" hidden role="dialog" aria-modal="true" aria-labelledby="profileTitle">
+    <div class="dialog-card">
+      <h2 id="profileTitle" data-i18n="profiles.edit">Perfil de digitalização</h2>
+      <label class="field"><span data-i18n="profiles.name">Nome do perfil</span><input id="pfName" type="text" maxlength="30"></label>
+      <label class="field"><span data-i18n="profiles.template">Modelo do nome do documento</span><input id="pfTemplate" type="text" maxlength="80" placeholder="NF_{data}_{seq}"></label>
+      <label class="field"><span data-i18n="save.folder">Pasta (opcional)</span><input id="pfFolder" type="text" maxlength="40"></label>
+      <label class="field"><span data-i18n="save.profile">Qualidade do PDF</span>
+        <select id="pfPdf"><option value="leve" data-i18n="profile.light">Leve (para e-mail)</option><option value="padrao" data-i18n="profile.standard">Padrão</option><option value="impressao" data-i18n="profile.print">Impressão (máxima)</option></select></label>
+      <label class="field"><span data-i18n="profiles.mode">Modo de salvamento</span>
+        <select id="pfMode"><option value="multi" data-i18n="save.multi">Várias páginas em um único PDF</option><option value="single" data-i18n="save.single">Uma página por PDF</option></select></label>
+      <label class="field"><span data-i18n="profiles.next">Próximo número ({seq})</span><input id="pfSeq" type="number" min="1" max="999999" step="1"></label>
+      <p id="pfPreview" class="hint"></p>
+      <div class="actions">
+        <button id="pfSave" class="primary" type="button" data-i18n="btn.save">Salvar</button>
+        <button id="pfDelete" class="secondary danger" type="button" data-i18n="profiles.delete">Excluir perfil</button>
+        <button id="pfCancel" class="ghost" type="button" data-i18n="btn.cancel">Cancelar</button>
+      </div>
+    </div>
+  </div>
   <div id="saveDialog" class="dialog" hidden role="dialog" aria-modal="true" aria-labelledby="saveTitle">
     <div class="dialog-card">
       <h2 id="saveTitle" data-i18n="save.title">Salvar PDF</h2>
+      <label class="field"><span data-i18n="profiles.use">Perfil</span>
+        <select id="scanProfile"></select>
+      </label>
       <label class="field"><span data-i18n="save.name">Nome do documento</span>
         <input id="docName" type="text" maxlength="80">
       </label>

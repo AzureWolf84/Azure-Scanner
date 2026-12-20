@@ -1662,6 +1662,39 @@
     return { files: good, rejected };
   };
 
+  /**
+   * Nome automático a partir de um modelo. Campos: {data} 2026-12-20, {hora} 1243, {aaaa}, {mm}, {dd}, {seq} (3 dígitos).
+   * Campos desconhecidos ficam como escritos; caracteres que o sistema de arquivos não aceita viram "_".
+   * Retorna null se o resultado ficar vazio.
+   */
+  Core.expandName = function (template, date, seq) {
+    const p = (n, l) => String(n).padStart(l || 2, '0');
+    const f = {
+      data: date.getFullYear() + '-' + p(date.getMonth() + 1) + '-' + p(date.getDate()),
+      hora: p(date.getHours()) + p(date.getMinutes()),
+      aaaa: String(date.getFullYear()), mm: p(date.getMonth() + 1), dd: p(date.getDate()),
+      seq: p(seq, 3)
+    };
+    const out = String(template || '').replace(/\{(\w+)\}/g, (m, k) => (Object.prototype.hasOwnProperty.call(f, k) ? f[k] : m))
+      .replace(/[\\/:*?"<>|]+/g, '_').replace(/\s+/g, ' ').trim().slice(0, 80);
+    return out || null;
+  };
+
+  /** Valida um perfil de digitalização vindo do armazenamento ou do formulário; retorna null se inválido. */
+  Core.sanitizeProfile = function (p) {
+    if (!p || typeof p !== 'object') return null;
+    const clean = (s, n) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, n);
+    const name = clean(p.name, 30), template = clean(p.template, 80);
+    if (!name || !template) return null;
+    return {
+      id: clean(p.id, 40) || ('p' + Date.now().toString(36)),
+      name, template, folder: clean(p.folder, 40),
+      pdfProfile: ['leve', 'padrao', 'impressao'].includes(p.pdfProfile) ? p.pdfProfile : 'padrao',
+      mode: p.mode === 'single' ? 'single' : 'multi',
+      seq: Number.isInteger(p.seq) && p.seq >= 0 && p.seq < 1e9 ? p.seq : 0
+    };
+  };
+
   Core.downsample = function (rgba, w, h, maxSide) {
     const k = Math.min(1, maxSide / Math.max(w, h));
     const sw = Math.max(2, Math.round(w * k)), sh = Math.max(2, Math.round(h * k));
