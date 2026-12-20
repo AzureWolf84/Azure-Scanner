@@ -39,7 +39,6 @@
       'status.installed': 'Instalado',
       'status.notInstalled': 'Não instalado',
       'status.unavailable': 'Ainda não disponível nesta versão',
-      'status.unavailable': 'Ainda não disponível nesta versão',
       'status.downloading': 'Baixando…',
       'home.library': 'Seus documentos',
       'home.empty': 'Nenhum documento ainda. Toque em "Nova digitalização".',

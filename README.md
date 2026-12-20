@@ -102,7 +102,7 @@ python3 build.py <pasta-de-saida>
 
 - **Detecção da folha:** funciona bem em fundo de contraste, mas pode se confundir com objetos de alto contraste (cartazes em moldura, mãos). Ajuste os cantos quando precisar.
 - **Tradução:** depende de internet no primeiro download de cada modelo (Português → Inglês e Inglês → Português).
-- **Fórmulas em LaTeX:** o modelo ainda não está publicado, então a extração não funciona nesta versão.
+- **Fórmulas em LaTeX:** o download do modelo (~170 MiB) usa a internet uma vez; depois funciona offline. Reconhece uma fórmula por vez (até 672 × 192 px após o ajuste automático), em fotos nítidas de fórmulas impressas; manuscrito e imagens com várias linhas têm precisão menor. Em celulares modestos cada fórmula pode levar alguns segundos.
 - **Testes em aparelhos:** os testes automatizados cobrem a lógica. O comportamento em celulares reais deve ser validado com `TESTES-APARELHO.md`.
 - **Documentos antigos:** documentos salvos antes da versão 1.23 não têm as imagens para impressão direta. Use o visualizador para imprimir.
 

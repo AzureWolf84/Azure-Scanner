@@ -46,3 +46,7 @@ Para cada item, anote o aparelho, a versão do app (Configurações) e o resulta
 - [ ] Em modo avião, o OCR continua funcionando.
 - [ ] Baixar Tradução Português → Inglês (cerca de 100 MB, de preferência no Wi-Fi) e traduzir um documento.
 - [ ] Baixar Tradução Inglês → Português e conferir que a saída está em português.
+- [ ] Início > OCR > Fórmulas em LaTeX > Baixar (cerca de 170 MiB, de preferência no Wi-Fi): confirma o aviso e termina em "Instalado".
+- [ ] Fotografar uma fórmula impressa, abrir Ajustes de revisão > Extrair fórmula (LaTeX): o texto aparece em poucos segundos e "Copiar LaTeX" copia.
+- [ ] Em modo avião, a extração de fórmula continua funcionando.
+- [ ] Em aparelho com pouca memória, o app não recarrega a página durante a extração (se recarregar, anote o modelo do aparelho).

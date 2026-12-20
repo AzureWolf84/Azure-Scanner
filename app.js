@@ -1886,10 +1886,11 @@
         title.textContent = I18N.t('ocr.formulas');
         const status = document.createElement('div');
         status.className = 'doc-meta';
-        // sem endereço de modelo publicado, o download não tem para onde ir: o botão não promete o que não entrega
-        const unavailable = !installed && !Latex.BASE;
+        // sem fonte configurada, o download não tem para onde ir: o botão não promete o que não entrega
+        const unavailable = !installed && !(Latex.SOURCES && Latex.SOURCES.length);
+        const dlSize = Object.values(Latex.MANIFEST.sizes || {}).reduce((a, b) => a + b, 0);
         status.textContent = installed ? I18N.t('status.installed') + ' · ' + fmtBytes(size)
-          : (unavailable ? I18N.t('status.unavailable') : I18N.t('status.notInstalled'));
+          : (unavailable ? I18N.t('status.unavailable') : I18N.t('status.notInstalled') + ' · ' + fmtBytes(dlSize));
         info.append(title, status);
         const btn = document.createElement('button');
         btn.type = 'button';
@@ -1940,6 +1941,8 @@
 
   async function installFormula(btn, status) {
     if (!navigator.onLine) { toast('Conecte-se à internet para baixar o modelo.'); return; }
+    const dlSize = Object.values(Latex.MANIFEST.sizes || {}).reduce((a, b) => a + b, 0);
+    if (!confirm('O modelo de fórmulas tem cerca de ' + fmtBytes(dlSize) + '. Baixar agora? (recomendado em Wi-Fi)')) return;
     btn.disabled = true;
     try {
       await Latex.install(await getCache(), (u) => fetch(u), (rec) => {
@@ -1983,7 +1986,7 @@
       await Latex.loadEngine();
       const loaded = await Latex.load(cache);
       const runtime = await Latex.createOrtRuntime(window.ort, loaded.manifest);
-      out.textContent = Latex.recognize(crop, loaded, runtime) || '(nenhuma fórmula reconhecida)';
+      out.textContent = (await Latex.recognize(crop, loaded, runtime)) || '(nenhuma fórmula reconhecida)';
     } catch (e) {
       out.textContent = 'Não foi possível reconhecer a fórmula: ' + e.message;
     } finally {

@@ -23,3 +23,10 @@ Modelos de tradução (baixados do Hugging Face quando o usuário toca em "Baixa
   Xenova/opus-mt-ROMANCE-en e Xenova/opus-mt-en-ROMANCE, conversões para ONNX dos modelos
   Helsinki-NLP/opus-mt-ROMANCE-en e Helsinki-NLP/opus-mt-en-ROMANCE (OPUS-MT, Universidade de Helsinque).
   Conferir a licença na página de cada modelo antes de redistribuir.
+
+Modelo de fórmulas em LaTeX (baixado quando o usuário toca em "Baixar" em Fórmulas em LaTeX; não fica no repositório)
+  Pesos ONNX do RapidLatexOCR (RapidAI/RapidLaTeXOCR, MIT, Copyright (c) 2023 RapidAI), exportados do modelo pix2tex
+  (LaTeX-OCR, lukas-blecher/LaTeX-OCR, MIT). Arquivos: image_resizer.onnx, encoder.onnx, decoder.onnx, tokenizer.json.
+  Fontes de download, conferidas por SHA-256: huggingface.co/inYourOwnBrowser/rapid-latex-ocr-onnx (cópia sem alteração)
+  e github.com/RapidAI/RapidLaTeXOCR (release v0.0.0). O código de pré e pós-processamento (latex.js) é uma reescrita em
+  JavaScript do pacote rapid_latex_ocr 0.0.9 (MIT).

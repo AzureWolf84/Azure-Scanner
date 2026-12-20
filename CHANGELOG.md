@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## 1.42.0
+- Fórmulas em LaTeX funcionam: o botão "Extrair fórmula (LaTeX)" reconhece a fórmula da página atual, com o modelo pix2tex (via RapidLatexOCR, licença MIT) executado no próprio aparelho.
+- O modelo (cerca de 170 MiB) é baixado uma única vez, com aviso de tamanho antes de começar. Cada arquivo é conferido por SHA-256 antes de ser gravado; se a primeira fonte falhar, a segunda é usada.
+- Resultado conferido contra o pacote oficial em Python: mesmo texto em todos os casos de teste, e o pré-processamento reproduz a reamostragem do Pillow.
+- Memória: o redimensionador é descarregado antes de carregar o codificador.
+
 ## 1.41.0
 - OCR funciona de verdade: os motores (Tesseract, Transformers.js, ONNX) agora vão junto com o app, em vez de depender de uma pasta que não estava publicada.
 - Idiomas de OCR (Português e Inglês) instalam a partir do próprio app, sem depender de CDN; a internet só serve de reserva.
