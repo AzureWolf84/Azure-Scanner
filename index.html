@@ -32,6 +32,16 @@
         <div class="hero-icon"><svg viewBox="0 0 64 64" width="64" height="64" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M18 8h22l10 10v38H18z"/><path d="M40 8v10h10"/><path d="M24 30h18M24 38h18M24 46h12"/><path d="M6 16V8h8M50 8h8v8M58 48v8h-8M14 56H6v-8"/></svg></div>
         <button id="btnNew" class="primary hero-scan" type="button" data-i18n="btn.new">Nova digitalização</button>
       </div>
+      <div id="installCard" class="install-card" hidden>
+        <div class="install-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 7v7"/><path d="M9 11.5l3 3 3-3"/><path d="M10.5 18.5h3"/></svg></div>
+        <div class="install-text">
+          <strong data-i18n="install.title">Instale o Azure Scanner</strong>
+          <span data-i18n="install.sub">Abre direto da tela inicial e funciona sem internet.</span>
+        </div>
+        <button id="btnInstallHome" class="install-btn" type="button">Instalar</button>
+        <button id="btnInstallClose" class="install-close" type="button" data-i18n-attr="aria-label:install.later" aria-label="Agora não">&times;</button>
+        <p id="installIos" class="install-ios" hidden data-i18n="install.ios">No Safari, toque em Compartilhar (quadrado com seta para cima) e depois em "Adicionar à Tela de Início".</p>
+      </div>
       <div class="actions">
         <label class="secondary" for="importInput" data-i18n="btn.import">Importar imagem</label>
         <input id="importInput" type="file" accept="image/*" multiple hidden>

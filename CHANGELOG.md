@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 1.40.0
+- Cartão "Instale o Azure Scanner" na tela inicial, com botão Instalar; no iPhone mostra o passo a passo do Safari.
+- O cartão some quando o app já está instalado; "Agora não" esconde por 14 dias.
+
 ## 1.39.7
 - Barra superior: removida a listra vertical; as listras de luz seguem todas no mesmo ângulo diagonal.
 

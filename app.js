@@ -2186,6 +2186,12 @@
     $('#langSelect').addEventListener('change', (e) => applyLanguage(e.target.value));
     $('#btnRemoveAll').addEventListener('click', removeAllModels);
     $('#btnInstall').addEventListener('click', installApp);
+    $('#btnInstallHome').addEventListener('click', installApp);
+    $('#btnInstallClose').addEventListener('click', () => {
+      // "agora não": volta a oferecer em 14 dias
+      try { localStorage.setItem(INSTALL_SNOOZE, String(Date.now() + 14 * 864e5)); } catch (e) {}
+      refreshInstallCard();
+    });
     $('#autoCaptureToggle').addEventListener('change', (e) => localStorage.setItem('azure-scanner.autoCapture', e.target.checked ? 'on' : 'off'));
     $('#autoRotateToggle').addEventListener('change', (e) => localStorage.setItem('azure-scanner.autoRotate', e.target.checked ? 'on' : 'off'));
     $('#sharpenSelect').addEventListener('change', (e) => localStorage.setItem('azure-scanner.sharpen', e.target.value));
@@ -2277,19 +2283,49 @@
   }
 
   let deferredInstall = null;
+  const INSTALL_SNOOZE = 'azure-scanner.installSnoozeUntil';
+  const isStandalone = () =>
+    (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  // iPhone/iPad (inclui iPad que se apresenta como Mac): não há aviso automático, só o menu Compartilhar
+  const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const installSnoozed = () => { try { return Date.now() < Number(localStorage.getItem(INSTALL_SNOOZE) || 0); } catch (e) { return false; } };
+
+  /** Cartão de instalação na tela inicial: só quando dá para instalar e o app ainda não está instalado. */
+  function refreshInstallCard() {
+    const card = $('#installCard');
+    if (!card) return;
+    const canPrompt = !!deferredInstall;
+    const show = !isStandalone() && !installSnoozed() && (canPrompt || isIos());
+    card.hidden = !show;
+    $('#btnInstallHome').textContent = I18N.t(canPrompt ? 'install.btn' : 'install.how');
+    if (!show) $('#installIos').hidden = true;
+  }
+
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     deferredInstall = e;
     $('#btnInstall').hidden = false;
+    refreshInstallCard();
+  });
+  window.addEventListener('appinstalled', () => {
+    deferredInstall = null;
+    $('#btnInstall').hidden = true;
+    refreshInstallCard();
+    toast(I18N.t('settings.installDone'));
   });
 
   async function installApp() {
-    if (!deferredInstall) return;
-    deferredInstall.prompt();
-    const choice = await deferredInstall.userChoice;
+    if (!deferredInstall) {
+      if (isIos()) $('#installIos').hidden = !$('#installIos').hidden;
+      return;
+    }
+    const ev = deferredInstall;
+    deferredInstall = null; // o aviso do navegador só pode ser usado uma vez
+    ev.prompt();
+    const choice = await ev.userChoice.catch(() => null);
     if (choice && choice.outcome === 'accepted') toast(I18N.t('settings.installDone'));
-    deferredInstall = null;
     $('#btnInstall').hidden = true;
+    refreshInstallCard();
   }
 
   function showUpdate(version) {
@@ -2534,6 +2570,7 @@
     renderOcrPanel();
     if (!$('#home').hidden) renderLibrary();
     if (!$('#tray').hidden) renderTray();
+    refreshInstallCard();
   }
 
   async function updateModelsTotal() {
@@ -2604,5 +2641,6 @@
     show('home');
     renderLibrary().catch(() => toast('Não foi possível abrir a biblioteca.'));
     renderOcrPanel();
+    refreshInstallCard();
   });
 })();

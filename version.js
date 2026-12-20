@@ -4,9 +4,13 @@
 (function (root) {
   'use strict';
   const APP = {
-    version: '1.39.7',
+    version: '1.40.0',
     build: '2026-12-19',
     changelog: [
+      { version: '1.40.0', items: [
+        'Cartão "Instale o Azure Scanner" na tela inicial, com botão Instalar; no iPhone mostra o passo a passo do Safari.',
+        'O cartão some quando o app já está instalado; "Agora não" esconde por 14 dias.'
+      ] },
       { version: '1.39.7', items: [
         'Barra superior: removida a listra vertical; as listras de luz seguem todas no mesmo ângulo diagonal.'
       ] },
