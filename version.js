@@ -4,9 +4,13 @@
 (function (root) {
   'use strict';
   const APP = {
-    version: '1.49.0',
+    version: '1.50.0',
     build: '2026-12-20',
     changelog: [
+      { version: '1.50.0', items: [
+        'Atalhos no ícone do app (pressione e segure no Android): Digitalizar (abre a câmera com o último perfil), Importar imagem e Buscar documentos.',
+        'O atalho Importar destaca o botão, porque o navegador só abre o seletor de arquivos com um toque seu.'
+      ] },
       { version: '1.49.0', items: [
         'Proteção contra armazenamento cheio: antes de salvar, o app estima o espaço livre e bloqueia (sem gravar nada) ou pede confirmação quando o lote não cabe ou sobra pouco.',
         'Se o aparelho recusar a gravação no meio do lote, o que já entrou é desfeito e as páginas da sessão são mantidas para você tentar de novo.',

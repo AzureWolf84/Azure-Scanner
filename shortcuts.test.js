@@ -1,0 +1,13 @@
+const Core = require('./core.js');
+let f = 0, p = 0; const ok = (c, m) => { if (c) p++; else { f++; console.log('FALHA:', m); } };
+ok(Core.parseLaunchAction('?action=scan') === 'scan' && Core.parseLaunchAction('?action=import') === 'import' && Core.parseLaunchAction('?action=search') === 'search', 'ações válidas');
+ok(Core.parseLaunchAction('?action=<script>') === null && Core.parseLaunchAction('?action=delete') === null && Core.parseLaunchAction('?action=') === null, 'ação desconhecida é ignorada');
+ok(Core.parseLaunchAction('') === null && Core.parseLaunchAction(undefined) === null && Core.parseLaunchAction('?shared=3') === null, 'sem ação');
+ok(Core.parseLaunchAction('?shared=1&action=scan') === 'scan', 'convive com outros parâmetros');
+const m = JSON.parse(require('fs').readFileSync('./manifest.json', 'utf8'));
+ok(Array.isArray(m.shortcuts) && m.shortcuts.length === 3, 'manifest tem 3 atalhos');
+ok(m.shortcuts.every((s) => s.url.startsWith('./index.html?action=') && Core.parseLaunchAction(s.url.slice(s.url.indexOf('?'))) && s.name && s.icons && s.icons[0].src), 'cada atalho aponta para uma ação reconhecida, tem nome e ícone');
+const fs = require('fs');
+ok(m.shortcuts.every((s) => fs.existsSync('./' + s.icons[0].src)), 'ícones dos atalhos existem');
+ok(m.shortcuts.every((s) => s.url.indexOf('?') > 0 && new URL(s.url, 'https://x.test/app/').pathname === '/app/index.html' && m.scope === './'), 'URLs dentro do escopo');
+console.log(`Testes dos atalhos: ${p} aprovados, ${f} falhas`); process.exit(f ? 1 : 0);

@@ -838,6 +838,26 @@
     return img;
   }
 
+  /** Atalhos do ícone do app (manifest `shortcuts`): ?action=scan | import | search. */
+  function takeLaunchAction() {
+    const action = Core.parseLaunchAction(location.search);
+    if (!action) return;
+    history.replaceState(null, '', location.pathname); // recarregar não repete a ação
+    if (action === 'scan') {
+      const last = localStorage.getItem('azure-scanner.lastProfile');
+      if (last && $('#scanProfile')) { $('#scanProfile').value = last; applyScanProfile(last); }
+      startCamera();
+    } else if (action === 'import') {
+      // o navegador só abre o seletor de arquivos com um toque do usuário: destacamos o botão
+      toast(I18N.t('shortcut.import'));
+      const lbl = document.querySelector('label[for="importInput"]');
+      if (lbl) { lbl.classList.add('pulse'); setTimeout(() => lbl.classList.remove('pulse'), 4000); }
+    } else if (action === 'search') {
+      const s = $('#searchInput');
+      if (s) { s.focus(); s.scrollIntoView({ block: 'center' }); }
+    }
+  }
+
   /** Imagens enviadas pelo Compartilhar do Android: o service worker as guarda no cache até aqui. */
   async function takeSharedFiles() {
     const q = new URLSearchParams(location.search);
@@ -3033,9 +3053,10 @@
     else if (localStorage.getItem('azure-scanner.tourSeen') !== '1') setTimeout(openTour, 1300);
     requestPersistence();
     setTimeout(() => { maybeRemindBackup(); }, 4000);
+    show('home'); // antes das ações de entrada, para elas poderem abrir a câmera ou a revisão
     takeSharedFiles();
+    takeLaunchAction();
     setTimeout(() => offerDraftRestore().catch(() => {}), 2000);
-    show('home');
     renderLibrary().catch(() => toast('Não foi possível abrir a biblioteca.'));
     renderOcrPanel();
     refreshInstallCard();

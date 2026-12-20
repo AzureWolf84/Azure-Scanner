@@ -1509,6 +1509,13 @@
   };
 
   /** Soma os bytes guardados por documentos: PDF e imagens tratadas de cada página. */
+  /** Ação pedida pelo atalho do ícone (?action=...). Só aceita valores conhecidos; qualquer outro retorna null. */
+  Core.parseLaunchAction = function (search) {
+    let v = null;
+    try { v = new URLSearchParams(String(search || '')).get('action'); } catch (e) { return null; }
+    return v === 'scan' || v === 'import' || v === 'search' ? v : null;
+  };
+
   /** Bytes que um lote de documentos ocupa ao ser gravado (PDF + páginas + miniatura + texto). */
   Core.estimateDocBytes = function (docs) {
     const size = (x) => (!x ? 0 : typeof x.byteLength === 'number' ? x.byteLength : typeof x.size === 'number' ? x.size : typeof x.length === 'number' ? x.length : 0);
