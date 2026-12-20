@@ -1983,7 +1983,7 @@
       await Latex.loadEngine();
       const loaded = await Latex.load(cache);
       const runtime = await Latex.createOrtRuntime(window.ort, loaded.manifest);
-      out.textContent = Latex.recognize(crop, loaded, runtime) || '(nenhuma fórmula reconhecida)';
+      out.textContent = (await Latex.recognize(crop, loaded, runtime)) || '(nenhuma fórmula reconhecida)';
     } catch (e) {
       out.textContent = 'Não foi possível reconhecer a fórmula: ' + e.message;
     } finally {

@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## 1.42.0
+- Fórmulas em LaTeX funcionam: o modelo pix2tex (licença MIT, ONNX) vai junto com o app, na raiz do repositório (latex-*.onnx, cerca de 141 MB). Em Baixar, ele é copiado para o cache do aparelho, e a extração roda 100% no navegador.
+- Pré-processamento igual ao do pix2tex (recorte pela tinta, escala, redimensionamento previsto pelo modelo) e pós-processamento equivalente ao post_process original.
+- Correção: o reconhecimento de fórmula agora espera a inferência assíncrona do ONNX Runtime; antes a chamada era síncrona e não podia funcionar.
+
 ## 1.41.0
 - OCR funciona de verdade: os motores (Tesseract, Transformers.js, ONNX) agora vão junto com o app, em vez de depender de uma pasta que não estava publicada.
 - Idiomas de OCR (Português e Inglês) instalam a partir do próprio app, sem depender de CDN; a internet só serve de reserva.

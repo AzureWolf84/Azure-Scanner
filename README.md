@@ -94,7 +94,7 @@ for t in *.test.js; do node "$t" | tail -n1; done
 python3 build.py <pasta-de-saida>
 ```
 
-**Motores de OCR e tradução.** Tesseract.js, Transformers.js, ONNX Runtime e os idiomas de OCR (Português e Inglês) já estão no repositório, na mesma pasta do app, e são publicados junto com ele. `./fetch-vendor.sh` recria esses arquivos a partir do npm (versões fixadas) e serve para conferir ou atualizar. Só os modelos de tradução (cerca de 100 MB cada) são baixados do Hugging Face, uma vez, quando o usuário toca em "Baixar".
+**Motores de OCR e tradução.** Tesseract.js, Transformers.js, ONNX Runtime e os idiomas de OCR (Português e Inglês) já estão no repositório, na mesma pasta do app, e são publicados junto com ele. `./fetch-vendor.sh` recria esses arquivos a partir do npm (versões fixadas) e serve para conferir ou atualizar. Só os modelos de tradução (cerca de 100 MB cada) são baixados do Hugging Face, uma vez, quando o usuário toca em "Baixar". O modelo de fórmulas em LaTeX (pix2tex, cerca de 141 MB) também vem no repositório, na raiz (`latex-*`), e é copiado para o cache na primeira vez que o usuário toca em "Baixar".
 
 ---
 
@@ -102,7 +102,7 @@ python3 build.py <pasta-de-saida>
 
 - **Detecção da folha:** funciona bem em fundo de contraste, mas pode se confundir com objetos de alto contraste (cartazes em moldura, mãos). Ajuste os cantos quando precisar.
 - **Tradução:** depende de internet no primeiro download de cada modelo (Português → Inglês e Inglês → Português).
-- **Fórmulas em LaTeX:** o modelo ainda não está publicado, então a extração não funciona nesta versão.
+- **Fórmulas em LaTeX:** o decodificador roda com quantização int8, e em fórmulas com empate de probabilidade o resultado pode diferir do pix2tex em fp32 (ex.: `\mathbf{1}` virar `1`). Confira sempre a saída antes de usar. Fórmulas com caracteres fora do vocabulário do modelo saem incompletas.
 - **Testes em aparelhos:** os testes automatizados cobrem a lógica. O comportamento em celulares reais deve ser validado com `TESTES-APARELHO.md`.
 - **Documentos antigos:** documentos salvos antes da versão 1.23 não têm as imagens para impressão direta. Use o visualizador para imprimir.
 

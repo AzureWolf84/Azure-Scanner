@@ -1,0 +1,23 @@
+{
+  "name": "pix2tex-latexocr",
+  "version": "v0.0.1",
+  "license": "MIT",
+  "mean": 0.7931,
+  "std": 0.1738,
+  "bos": 1,
+  "eos": 2,
+  "pad": 0,
+  "maxLen": 512,
+  "maxW": 672,
+  "maxH": 192,
+  "minW": 32,
+  "minH": 32,
+  "step": 32,
+  "bins": 21,
+  "tokenJoin": "",
+  "files": ["latex-encoder.onnx", "latex-resizer.onnx", "latex-decoder.onnx", "latex-vocab.json"],
+  "vocab": "latex-vocab.json",
+  "encoder": "latex-encoder.onnx",
+  "resizer": "latex-resizer.onnx",
+  "decoder": "latex-decoder.onnx"
+}
