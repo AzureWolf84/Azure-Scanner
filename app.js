@@ -245,6 +245,7 @@
     if (d.ocrText) actions.appendChild(actionButton(I18N.t('btn.copyText'), 'secondary', () => copyText(d)));
     if (navigator.canShare) actions.appendChild(actionButton(I18N.t('btn.share'), 'secondary', () => shareDocument(d)));
     actions.appendChild(actionButton(I18N.t('btn.rename'), 'secondary', () => renameDocument(d)));
+    if (d.pageCount > 1) actions.appendChild(actionButton(I18N.t('btn.split'), 'secondary', () => splitDocument(d)));
     actions.appendChild(actionButton(I18N.t('btn.organize'), 'secondary', () => organizeDocument(d)));
     actions.appendChild(actionButton(I18N.t('btn.delete'), 'secondary danger', () => removeDocument(d)));
     li.appendChild(actions);
@@ -260,6 +261,7 @@
     $('#bulkCount').textContent = I18N.t('bulk.count', { n });
     $('#btnBulkOrganize').disabled = n === 0;
     $('#btnBulkTrash').disabled = n === 0;
+    $('#btnBulkMerge').disabled = n < 2;
   }
 
   function setSelectMode(on) {
@@ -285,6 +287,108 @@
     toast('Organização aplicada a ' + ids.length + (ids.length === 1 ? ' documento.' : ' documentos.'));
     state.selected.clear();
     renderLibrary();
+  }
+
+  /* ---------- Juntar e dividir documentos salvos ---------- */
+  /** Páginas {w,h,jpeg,extra} de um documento salvo; lança erro com o motivo se não der. */
+  async function docPages(d) {
+    if (!d.pdf) throw new Error(I18N.t('mix.noPdf', { name: d.name }));
+    const bytes = new Uint8Array(await d.pdf.arrayBuffer());
+    if (Backup.isEncryptedPdf(bytes)) throw new Error(I18N.t('mix.protected', { name: d.name }));
+    const pages = Core.extractPdfPages(bytes);
+    if (!pages) throw new Error(I18N.t('mix.foreign', { name: d.name }));
+    return pages;
+  }
+
+  /** Monta o registro de um documento novo a partir de páginas já extraídas. */
+  async function docFromPages(pages, fields) {
+    return Object.assign({
+      id: uid(), createdAt: Date.now(), pageCount: pages.length, folder: '', tags: [],
+      thumb: await makeThumb(pages[0]), images: pages.map((x) => x.jpeg),
+      pdf: blobFromBytes(Core.buildPdf(pages), 'application/pdf'), ocrText: '', ocrLang: ''
+    }, fields);
+  }
+
+  /** Grava os novos e manda os originais para a lixeira; desfaz tudo se algo falhar. */
+  async function commitMix(created, originals) {
+    const verdict = await checkSpaceFor(created);
+    if (verdict.level === 'block') throw Object.assign(new Error('space'), { spaceBlock: verdict });
+    const saved = [];
+    try {
+      for (const d of created) { await saveDoc(d); saved.push(d.id); }
+      const now = Date.now();
+      for (const o of originals) { o.deletedAt = now; await saveDoc(o); }
+    } catch (err) {
+      for (const id of saved) { try { await deleteDoc(id); } catch (e2) { /* melhor esforço */ } }
+      for (const o of originals) { if (o.deletedAt) { delete o.deletedAt; try { await saveDoc(o); } catch (e3) { /* melhor esforço */ } } }
+      throw err;
+    }
+  }
+
+  function mixFailed(e) {
+    if (e && e.spaceBlock) alert(I18N.t('space.block', { need: Core.formatBytes(e.spaceBlock.needed), free: Core.formatBytes(e.spaceBlock.free || 0) }));
+    else if (Core.isQuotaError(e)) alert(I18N.t('space.quota'));
+    else alert(I18N.t('mix.fail', { msg: (e && e.message) || String(e) }));
+  }
+
+  async function bulkMerge() {
+    const ids = [...state.selected];
+    if (ids.length < 2) { toast(I18N.t('mix.needTwo')); return; }
+    try {
+      const docs = (await Promise.all(ids.map(getDoc))).filter(Boolean).sort((x, y) => x.createdAt - y.createdAt);
+      const parts = [];
+      for (const d of docs) parts.push(await docPages(d));
+      const total = parts.reduce((n, x) => n + x.length, 0);
+      if (!confirm(I18N.t('mix.mergeConfirm', { n: docs.length, pages: total, list: docs.map((d, i) => (i + 1) + '. ' + d.name).join('\n') }))) return;
+      toast(I18N.t('mix.working'));
+      const texts = docs.map((d, i) => Core.splitPageTexts(d.ocrText, parts[i].length));
+      const pageTexts = texts.every(Boolean) ? [].concat(...texts) : null;
+      const rawTexts = docs.map((d) => d.ocrText || '').filter(Boolean);
+      const codes = [];
+      const seen = new Set();
+      for (const d of docs) for (const c of d.codes || []) { const k = JSON.stringify(c); if (!seen.has(k)) { seen.add(k); codes.push(c); } }
+      const merged = await docFromPages([].concat(...parts), {
+        name: docs[0].name + I18N.t('mix.mergedSuffix'),
+        folder: docs[0].folder || '',
+        tags: [...new Set([].concat(...docs.map((d) => docTags(d))))].slice(0, 20),
+        ocrText: pageTexts ? (pageTexts.some(Boolean) ? Core.joinPageTexts(pageTexts) : '') : rawTexts.join('\n\n'),
+        ocrLang: (docs.find((d) => d.ocrLang) || {}).ocrLang || ''
+      });
+      const nfe = docs.find((d) => d.nfe);
+      if (nfe) merged.nfe = nfe.nfe;
+      if (codes.length) merged.codes = codes;
+      await commitMix([merged], docs);
+      state.selected.clear();
+      setSelectMode(false);
+      toast(I18N.t('mix.merged', { pages: total }));
+    } catch (e) { mixFailed(e); }
+  }
+
+  async function splitDocument(d) {
+    try {
+      const pages = await docPages(d);
+      if (pages.length < 2) { toast(I18N.t('mix.onePage')); return; }
+      const input = prompt(I18N.t('mix.splitAsk', { name: d.name, n: pages.length }), '');
+      if (input === null) return;
+      const r = Core.parsePageRanges(input, pages.length);
+      if (r.error) { alert(I18N.t('mix.rangeErr.' + r.error, { at: r.at || '' })); return; }
+      const texts = Core.splitPageTexts(d.ocrText, pages.length);
+      const names = r.groups.map((_, i) => d.name + I18N.t('mix.partSuffix', { i: i + 1 }));
+      if (!confirm(I18N.t('mix.splitConfirm', { n: r.groups.length, list: r.groups.map((g, i) => names[i] + ' (' + g.length + ')').join('\n') }))) return;
+      toast(I18N.t('mix.working'));
+      const created = [];
+      for (let i = 0; i < r.groups.length; i++) {
+        const g = r.groups[i];
+        const gt = texts ? g.map((p) => texts[p - 1]) : null;
+        created.push(await docFromPages(g.map((p) => pages[p - 1]), {
+          name: names[i], createdAt: Date.now() + i, folder: d.folder || '', tags: docTags(d).slice(),
+          ocrText: gt && gt.some(Boolean) ? Core.joinPageTexts(gt) : '', ocrLang: gt && gt.some(Boolean) ? (d.ocrLang || '') : ''
+        }));
+      }
+      await commitMix(created, [d]);
+      toast(I18N.t(texts || !d.ocrText ? 'mix.split' : 'mix.splitNoText', { n: created.length }));
+      renderLibrary();
+    } catch (e) { mixFailed(e); }
   }
 
   async function bulkTrash() {
@@ -2368,6 +2472,7 @@
     $('#btnBulkCancel').addEventListener('click', () => setSelectMode(false));
     $('#btnBulkOrganize').addEventListener('click', bulkOrganize);
     $('#btnBulkTrash').addEventListener('click', bulkTrash);
+    $('#btnBulkMerge').addEventListener('click', bulkMerge);
     $('#btnRedetect').addEventListener('click', () => {
       if (state.current) { state.current.touched = false; findQuad(state.current); }
     });

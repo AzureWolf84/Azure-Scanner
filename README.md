@@ -31,8 +31,9 @@
 
 **Biblioteca**
 - Pastas, etiquetas, busca por nome, pasta ou etiqueta.
-- Seleção múltipla para organizar ou enviar para a lixeira.
-- Lixeira com restauração em 30 dias.
+- Seleção múltipla para organizar, juntar documentos ou enviar para a lixeira; Dividir um documento por intervalos de páginas.
+- Lixeira com restauração em 30 dias (inclui os originais após juntar ou dividir).
+- Atalhos no ícone do app, backup cifrado com senha e proteção contra armazenamento cheio.
 - Recuperação automática de uma digitalização interrompida.
 
 **Privacidade e dados**

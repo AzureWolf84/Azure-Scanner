@@ -223,7 +223,7 @@
   Core.pdfLayout = function (pages) {
     if (!pages || !pages.length) throw new Error('Nenhuma página');
     const n = pages.length;
-    const hasText = pages.some((p) => (p.words && p.words.length) || p.watermark);
+    const hasText = pages.some((p) => (p.words && p.words.length) || p.watermark || p.extra);
     const fontNum = 2 + n * 3 + 1;
     const objs = [];
     objs.push({ num: 1, dict: '<< /Type /Catalog /Pages 2 0 R >>' });
@@ -234,7 +234,7 @@
       const pageNum = 3 + i * 3, contentNum = pageNum + 1, imgNum = pageNum + 2;
       const wPt = +(p.w * 0.75).toFixed(2), hPt = +(p.h * 0.75).toFixed(2);
       const withText = !!(p.words && p.words.length);
-      const useFont = withText || !!p.watermark;
+      const useFont = withText || !!p.watermark || !!p.extra;
       const fontRes = useFont ? ' /Font << /F1 ' + fontNum + ' 0 R >>' : '';
       objs.push({ num: pageNum, dict: '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + wPt + ' ' + hPt + '] ' +
         '/Resources << /XObject << /Im' + i + ' ' + imgNum + ' 0 R >>' + fontRes + ' >> /Contents ' + contentNum + ' 0 R >>' });
@@ -242,6 +242,7 @@
       let content = 'q ' + wPt + ' 0 0 ' + hPt + ' 0 0 cm /Im' + i + ' Do Q';
       if (withText) content += '\n' + textOps(p.words, hPt);
       if (p.watermark) content += '\n' + Core.watermarkOps(p.watermark, wPt, hPt);
+      if (p.extra) content += '\n' + p.extra; // operadores já prontos (texto invisível, marca d'água) de um PDF do app
       objs.push({ num: contentNum, stream: true, extra: '', data: strBytes(content) });
 
       objs.push({ num: imgNum, stream: true,
@@ -1514,6 +1515,94 @@
     let v = null;
     try { v = new URLSearchParams(String(search || '')).get('action'); } catch (e) { return null; }
     return v === 'scan' || v === 'import' || v === 'search' ? v : null;
+  };
+
+  /**
+   * Lê um PDF gerado por este app e devolve [{w, h, jpeg, extra}] por página, em ordem.
+   * `extra` são os operadores de conteúdo além do desenho da imagem (camada de texto do OCR e
+   * marca d'água), reaproveitados sem alteração ao juntar/dividir. Devolve null se o PDF for
+   * criptografado, de outra origem ou estiver fora do formato do app.
+   */
+  Core.extractPdfPages = function (bytes) {
+    const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    let txt = '';
+    for (let i = 0; i < u8.length; i += 65536) txt += String.fromCharCode.apply(null, u8.subarray(i, Math.min(u8.length, i + 65536)));
+    if (txt.indexOf('/Encrypt') >= 0) return null;
+    const pages = [];
+    let pend = null; // conteúdo da página aguardando a imagem
+    const re = /obj\n<< ((?:\/Type \/XObject \/Subtype \/Image \/Width (\d+) \/Height (\d+) \/ColorSpace \/DeviceRGB \/BitsPerComponent 8 \/Filter \/DCTDecode )|)\/Length (\d+) >>\nstream\n/g;
+    let m;
+    while ((m = re.exec(txt))) {
+      const start = m.index + m[0].length, len = +m[4];
+      if (start + len > u8.length) return null;
+      if (m[1]) {
+        const jpeg = u8.subarray(start, start + len);
+        if (!pend || jpeg[0] !== 0xFF || jpeg[1] !== 0xD8) return null;
+        pages.push({ w: +m[2], h: +m[3], jpeg, extra: pend.extra });
+        pend = null;
+      } else {
+        const content = txt.substr(start, len);
+        const nl = content.indexOf('\n');
+        const first = nl < 0 ? content : content.slice(0, nl);
+        if (!/^q [\d.]+ 0 0 [\d.]+ 0 0 cm \/Im\d+ Do Q$/.test(first)) return null;
+        pend = { extra: nl < 0 ? '' : content.slice(nl + 1) };
+      }
+      re.lastIndex = start + len;
+    }
+    if (pend || !pages.length) return null;
+    return pages;
+  };
+
+  /** Mesmo formato do texto salvo por documento: várias páginas ganham marcador "— página N —". */
+  Core.joinPageTexts = function (texts) {
+    if (texts.length === 1) return texts[0];
+    return texts.map((t, i) => '— página ' + (i + 1) + ' —\n' + t).join('\n\n');
+  };
+
+  /** Separa o texto de um documento em n textos por página; null se não for possível com certeza. */
+  Core.splitPageTexts = function (text, n) {
+    text = String(text || '');
+    if (n === 1) return [text];
+    if (!text) return new Array(n).fill('');
+    const re = /(?:^|\n\n)— página (\d+) —\n/g;
+    const marks = [];
+    let m;
+    while ((m = re.exec(text))) marks.push({ k: +m[1], at: m.index, end: m.index + m[0].length });
+    if (marks.length !== n || marks.some((x, i) => x.k !== i + 1)) return null;
+    return marks.map((x, i) => text.slice(x.end, i + 1 < n ? marks[i + 1].at : text.length));
+  };
+
+  /**
+   * Interpreta "1-3, 4, 6-8" (ou "todas") em grupos de páginas (base 1) para dividir um documento
+   * de n páginas. Páginas não citadas formam um último grupo. Erro em intervalo inválido, fora de
+   * 1..n ou com página repetida.
+   */
+  Core.parsePageRanges = function (input, n) {
+    const s = String(input == null ? '' : input).trim().toLowerCase();
+    if (!s) return { error: 'empty' };
+    if (s === 'todas' || s === 'all' || s === '*') return { groups: Array.from({ length: n }, (_, i) => [i + 1]) };
+    const used = new Set();
+    const groups = [];
+    for (const part of s.split(/[;,]/)) {
+      const t = part.trim();
+      if (!t) continue;
+      const m = /^(\d+)\s*(?:-\s*(\d+))?$/.exec(t);
+      if (!m) return { error: 'syntax', at: t };
+      const a = +m[1], b = m[2] === undefined ? a : +m[2];
+      if (a < 1 || b > n || a > b) return { error: 'range', at: t };
+      const g = [];
+      for (let p = a; p <= b; p++) {
+        if (used.has(p)) return { error: 'repeat', at: t };
+        used.add(p);
+        g.push(p);
+      }
+      groups.push(g);
+    }
+    if (!groups.length) return { error: 'empty' };
+    const rest = [];
+    for (let p = 1; p <= n; p++) if (!used.has(p)) rest.push(p);
+    if (rest.length) groups.push(rest);
+    return { groups };
   };
 
   /** Bytes que um lote de documentos ocupa ao ser gravado (PDF + páginas + miniatura + texto). */

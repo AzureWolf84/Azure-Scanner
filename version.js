@@ -4,9 +4,14 @@
 (function (root) {
   'use strict';
   const APP = {
-    version: '1.50.0',
+    version: '1.51.0',
     build: '2026-12-20',
     changelog: [
+      { version: '1.51.0', items: [
+        'Juntar documentos já salvos: no modo Selecionar, marque 2 ou mais e toque em Juntar. As páginas, o texto reconhecido e a marca d\'água são reaproveitados sem refazer nada.',
+        'Dividir um documento: informe intervalos (1-3, 4, 6-8) ou "todas". Páginas não citadas formam o último documento.',
+        'Os originais vão para a lixeira por 30 dias; se algo falhar no meio, nada fica pela metade. PDFs com senha não podem ser juntados nem divididos.'
+      ] },
       { version: '1.50.0', items: [
         'Atalhos no ícone do app (pressione e segure no Android): Digitalizar (abre a câmera com o último perfil), Importar imagem e Buscar documentos.',
         'O atalho Importar destaca o botão, porque o navegador só abre o seletor de arquivos com um toque seu.'
