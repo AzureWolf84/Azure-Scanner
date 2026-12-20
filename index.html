@@ -61,6 +61,7 @@
       </div>
       <div id="bulkBar" class="bulk-bar" role="group" aria-label="Ações em lote" hidden>
         <span id="bulkCount" aria-live="polite"></span>
+        <button id="btnBulkCsv" class="secondary small" type="button" data-i18n="btn.bulkCsv" disabled>CSV</button>
         <button id="btnBulkMerge" class="secondary small" type="button" data-i18n="btn.bulkMerge" disabled>Juntar</button>
         <button id="btnBulkOrganize" class="secondary small" type="button" data-i18n="btn.bulkOrganize">Organizar</button>
         <button id="btnBulkTrash" class="secondary small danger" type="button" data-i18n="btn.bulkTrash">Lixeira</button>
@@ -112,6 +113,7 @@
       <h2 data-i18n="settings.data">Meus dados</h2>
       <div class="actions">
         <button id="btnExport" class="secondary" type="button" data-i18n="settings.export">Exportar meus dados (ZIP)</button>
+        <button id="btnExportCsv" class="secondary" type="button" data-i18n="csv.exportAll">Exportar planilha da biblioteca (CSV)</button>
         <button id="btnRestore" class="secondary" type="button" data-i18n="backup.restore">Restaurar backup (ZIP)</button>
         <input id="fileRestore" type="file" accept=".zip,.azb,application/octet-stream" hidden>
         <button id="btnWipe" class="secondary danger" type="button" data-i18n="settings.wipe">Apagar todos os meus dados</button>
@@ -419,6 +421,7 @@
   <script src="backup.js"></script>
   <script src="codes.js"></script>
   <script src="pii.js"></script>
+  <script src="fields.js"></script>
   <script src="ocr.js"></script>
   <script src="translate.js"></script>
   <script src="latex.js"></script>

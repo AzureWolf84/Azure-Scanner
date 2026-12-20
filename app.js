@@ -263,6 +263,7 @@
     $('#btnBulkOrganize').disabled = n === 0;
     $('#btnBulkTrash').disabled = n === 0;
     $('#btnBulkMerge').disabled = n < 2;
+    $('#btnBulkCsv').disabled = n === 0;
   }
 
   function setSelectMode(on) {
@@ -492,6 +493,36 @@
       if (/Ocr|worker|tesseract|OCR/i.test(String((e && e.message) || ''))) alert(I18N.t('redact.noOcr'));
       else mixFailed(e);
     }
+  }
+
+  /* ---------- Planilha (CSV) da biblioteca ---------- */
+  async function isProtectedDoc(d) {
+    if (!d.pdf || !d.pdf.size) return false;
+    return Backup.isEncryptedPdf(new Uint8Array(await d.pdf.slice(Math.max(0, d.pdf.size - 4096)).arrayBuffer()));
+  }
+
+  async function exportCsv(docs) {
+    docs = (docs || []).filter((d) => d && d.kind !== 'identity' && !d.deletedAt).sort((a, b) => a.createdAt - b.createdAt);
+    if (!docs.length) { toast(I18N.t('settings.noData')); return; }
+    try {
+      const rows = [];
+      let prot = 0;
+      for (const d of docs) {
+        const p = await isProtectedDoc(d);
+        if (p) prot++;
+        rows.push(Fields.row(d, { protegido: p }));
+      }
+      const url = URL.createObjectURL(new Blob([Fields.toCsv(rows)], { type: 'text/csv;charset=utf-8' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'azure-scanner-biblioteca.csv';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      toast(I18N.t('csv.done', { n: docs.length }));
+      if (prot) alert(I18N.t('csv.protectedNote', { n: prot }));
+    } catch (e) { alert(I18N.t('mix.fail', { msg: (e && e.message) || String(e) })); }
   }
 
   async function bulkTrash() {
@@ -2576,6 +2607,8 @@
     $('#btnBulkOrganize').addEventListener('click', bulkOrganize);
     $('#btnBulkTrash').addEventListener('click', bulkTrash);
     $('#btnBulkMerge').addEventListener('click', bulkMerge);
+    $('#btnBulkCsv').addEventListener('click', async () => exportCsv(await Promise.all([...state.selected].map(getDoc))));
+    $('#btnExportCsv').addEventListener('click', async () => exportCsv(await listDocs()));
     $('#btnRedetect').addEventListener('click', () => {
       if (state.current) { state.current.touched = false; findQuad(state.current); }
     });

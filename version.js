@@ -4,9 +4,14 @@
 (function (root) {
   'use strict';
   const APP = {
-    version: '1.52.0',
+    version: '1.53.0',
     build: '2026-12-20',
     changelog: [
+      { version: '1.53.0', items: [
+        'Planilha da biblioteca (CSV): em Configurações exporta todos os documentos; no modo Selecionar, só os marcados. Colunas: nome, pasta, etiquetas, datas, CNPJ, CPF, placa, valor total e chave da NF-e.',
+        'CNPJ e CPF só entram se os dígitos verificadores conferem; datas só se existem no calendário. O valor total é uma estimativa: só aparece quando há uma linha com "total" e um valor em reais.',
+        'Documentos com senha saem sem campos extraídos. O CSV usa ponto e vírgula e UTF-8 com BOM (abre direto no Excel em português) e neutraliza fórmulas em células de texto.'
+      ] },
       { version: '1.52.0', items: [
         'Tarja de dados pessoais: em cada documento, "Tarjar dados" procura CPF e CNPJ (validados pelos dígitos verificadores) e placas (antiga e Mercosul), mostra a lista para conferência e cobre os escolhidos com tarja preta.',
         'A tarja apaga os pixels da imagem e remove o texto reconhecido correspondente; o PDF novo é uma nova versão e o original é mantido (você decide se vai para a lixeira).',

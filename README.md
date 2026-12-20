@@ -77,6 +77,7 @@
 | `latex.js` | Extração de fórmulas em LaTeX |
 | `backup.js` | Backup com SHA-256, cifra opcional com senha (AES-256-GCM) e restauração |
 | `codes.js` | Códigos de barras/QR e chave da NF-e |
+| `fields.js` | Extração de campos (CNPJ, CPF, datas, total, placa) e exportação CSV |
 | `pii.js` | Detecção de CPF, CNPJ e placas para a tarja de dados pessoais |
 | `i18n.js` | Textos em português e inglês |
 | `version.js` | Versão e histórico de mudanças |
