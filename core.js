@@ -1650,6 +1650,18 @@
     return out;
   };
 
+  /** Filtra o que chegou pelo Compartilhar: só imagens, até `max` arquivos. Retorna {files, rejected}. */
+  Core.acceptSharedFiles = function (list, opts) {
+    const max = (opts && opts.max) || 30;
+    const good = [];
+    let rejected = 0;
+    for (const f of list || []) {
+      if (f && typeof f.type === 'string' && f.type.startsWith('image/') && f.size > 0 && good.length < max) good.push(f);
+      else rejected++;
+    }
+    return { files: good, rejected };
+  };
+
   Core.downsample = function (rgba, w, h, maxSide) {
     const k = Math.min(1, maxSide / Math.max(w, h));
     const sw = Math.max(2, Math.round(w * k)), sh = Math.max(2, Math.round(h * k));

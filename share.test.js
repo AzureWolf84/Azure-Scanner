@@ -1,0 +1,15 @@
+const Core = require('./core.js');
+let f = 0, p = 0; const ok = (c, m) => { if (c) p++; else { f++; console.log('FALHA:', m); } };
+const F = (type, size) => ({ type, size });
+let r = Core.acceptSharedFiles([F('image/jpeg', 10), F('application/pdf', 10), F('image/png', 5), F('image/png', 0), null]);
+ok(r.files.length === 2 && r.rejected === 3, 'filtra só imagens não vazias: ' + JSON.stringify(r.rejected));
+r = Core.acceptSharedFiles(Array.from({ length: 40 }, () => F('image/jpeg', 1)));
+ok(r.files.length === 30 && r.rejected === 10, 'limita a 30 arquivos');
+r = Core.acceptSharedFiles(Array.from({ length: 5 }, () => F('image/jpeg', 1)), { max: 3 });
+ok(r.files.length === 3 && r.rejected === 2, 'limite configurável');
+ok(Core.acceptSharedFiles(undefined).files.length === 0, 'entrada vazia');
+const m = JSON.parse(require('fs').readFileSync('./manifest.json', 'utf8')).share_target;
+ok(m && m.method === 'POST' && m.enctype === 'multipart/form-data' && m.params.files[0].name === 'images' && m.params.files[0].accept[0] === 'image/*', 'manifest declara o share_target');
+const sw = require('fs').readFileSync('./sw.js', 'utf8');
+ok(sw.includes("getAll('images')") && sw.includes("'./index.html?shared='"), 'sw usa o mesmo nome de campo do manifesto');
+console.log(`Testes do Compartilhar: ${p} aprovados, ${f} falhas`); process.exit(f ? 1 : 0);

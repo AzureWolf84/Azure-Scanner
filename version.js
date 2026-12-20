@@ -4,9 +4,13 @@
 (function (root) {
   'use strict';
   const APP = {
-    version: '1.44.0',
+    version: '1.45.0',
     build: '2026-12-20',
     changelog: [
+      { version: '1.45.0', items: [
+        'Receber pelo Compartilhar: com o app instalado no Android, o Azure Scanner aparece na lista "Compartilhar" da Galeria e de outros apps; as imagens enviadas abrem direto na revisão de página.',
+        'Aceita até 30 imagens por vez (máx. 60 MB cada); outros tipos de arquivo são ignorados com aviso.'
+      ] },
       { version: '1.44.0', items: [
         'Alerta de qualidade: ao confirmar uma página, o app mede a nitidez do texto e procura reflexo forte; se algo estiver ruim, pergunta se você quer refazer a foto antes de seguir.',
         'A medida de nitidez é independente da resolução e da cor do papel; folha em branco e modo "Restaurar foto" não geram alerta. Pode ser desligado em Configurações.'

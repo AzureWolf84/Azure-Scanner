@@ -1,8 +1,9 @@
 /* Azure Scanner - service worker. VERSION precisa ser igual a version.js (conferido por build.py).
  * Chrome só instala uma nova versão do service worker quando este arquivo muda; por isso a
  * versão fica escrita aqui, e não importada de outro arquivo. */
-const VERSION = '1.44.0';
+const VERSION = '1.45.0';
 const CACHE = 'azure-scanner-app-' + VERSION;
+const SHARED = 'azure-scanner-share'; // arquivos recebidos pelo Compartilhar, até o app buscá-los
 const MODELS = 'azure-scanner-models'; // modelos de OCR/tradução/fórmulas (gerenciados pelo app)
 const SHELL = [
   './', './index.html', './styles.css', './version.js', './core.js', './crypt.js', './worker.js', './i18n.js', './ocr.js',
@@ -35,8 +36,30 @@ self.addEventListener('activate', (event) => {
 
 const isAppFile = (p) => p === '/' || p.endsWith('/') || /\.(html|js|css|json)$/.test(p);
 
+/** Compartilhar do Android: guarda as imagens recebidas e abre o app, que as busca no cache. */
+async function receiveShare(req) {
+  const MAX_FILES = 30, MAX_BYTES = 60 * 1024 * 1024;
+  let saved = 0;
+  try {
+    const form = await req.formData();
+    const cache = await caches.open(SHARED);
+    for (const k of await cache.keys()) await cache.delete(k); // sobras de um compartilhamento anterior
+    for (const v of form.getAll('images')) {
+      if (saved >= MAX_FILES) break;
+      if (!v || typeof v === 'string' || !/^image\//.test(v.type) || v.size > MAX_BYTES) continue;
+      await cache.put('./shared/' + saved, new Response(v, { headers: { 'Content-Type': v.type, 'X-Name': encodeURIComponent(v.name || ('foto' + saved)) } }));
+      saved++;
+    }
+  } catch (e) { saved = 0; }
+  return Response.redirect('./index.html?shared=' + saved, 303);
+}
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
+  if (req.method === 'POST' && new URL(req.url).origin === self.location.origin && new URL(req.url).pathname.endsWith('/share-target')) {
+    event.respondWith(receiveShare(req));
+    return;
+  }
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;

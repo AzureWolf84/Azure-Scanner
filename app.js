@@ -835,6 +835,30 @@
     return img;
   }
 
+  /** Imagens enviadas pelo Compartilhar do Android: o service worker as guarda no cache até aqui. */
+  async function takeSharedFiles() {
+    const q = new URLSearchParams(location.search);
+    if (!q.has('shared')) return;
+    history.replaceState(null, '', location.pathname); // endereço limpo: recarregar não repete a importação
+    if (!window.caches) return;
+    try {
+      const cache = await caches.open('azure-scanner-share');
+      const files = [];
+      for (const req of await cache.keys()) {
+        const res = await cache.match(req);
+        const blob = await res.blob();
+        const name = decodeURIComponent(res.headers.get('X-Name') || 'foto');
+        files.push(new File([blob], name, { type: blob.type || res.headers.get('Content-Type') || 'image/jpeg' }));
+        await cache.delete(req);
+      }
+      const ok = Core.acceptSharedFiles(files);
+      if (!ok.files.length) { toast(I18N.t('share.none')); return; }
+      if (ok.rejected) toast(I18N.t('share.some', { n: ok.rejected }));
+      state.importQueue.push(...ok.files);
+      processImportQueue();
+    } catch (e) { toast(I18N.t('share.none')); }
+  }
+
   async function processImportQueue() {
     while (state.importQueue.length) {
       const file = state.importQueue.shift();
@@ -2755,6 +2779,7 @@
     else if (localStorage.getItem('azure-scanner.tourSeen') !== '1') setTimeout(openTour, 1300);
     requestPersistence();
     setTimeout(() => { maybeRemindBackup(); }, 4000);
+    takeSharedFiles();
     setTimeout(() => offerDraftRestore().catch(() => {}), 2000);
     show('home');
     renderLibrary().catch(() => toast('Não foi possível abrir a biblioteca.'));
