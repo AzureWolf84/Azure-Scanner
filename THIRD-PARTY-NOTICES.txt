@@ -19,6 +19,9 @@ Transformers.js 2.17.2 (transformers.min.js)
 ONNX Runtime Web 1.14.0 (ort.min.js, ort-wasm-simd.wasm)
   Pacote npm onnxruntime-web - MIT - https://github.com/microsoft/onnxruntime
 
+ZXing (zxing.min.js)
+  Pacote npm @zxing/library 0.21.3 - Apache-2.0 - https://github.com/zxing-js/library
+
 Modelos de tradução (baixados do Hugging Face quando o usuário toca em "Baixar"; não ficam no repositório)
   Xenova/opus-mt-ROMANCE-en e Xenova/opus-mt-en-ROMANCE, conversões para ONNX dos modelos
   Helsinki-NLP/opus-mt-ROMANCE-en e Helsinki-NLP/opus-mt-en-ROMANCE (OPUS-MT, Universidade de Helsinque).

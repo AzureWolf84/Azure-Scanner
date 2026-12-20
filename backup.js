@@ -158,6 +158,8 @@
         tags: Array.isArray(d.tags) ? d.tags : [], ocrText: d.ocrText || '', ocrLang: d.ocrLang || '',
         pdf: await ref('documento.pdf', pdf), images: []
       };
+      if (d.nfe) e.nfe = d.nfe;
+      if (Array.isArray(d.codes) && d.codes.length) e.codes = d.codes;
       const th = await toBytes(d.thumb);
       if (th) e.thumb = await ref('miniatura.jpg', th);
       const imgs = Array.isArray(d.images) ? d.images : [];
@@ -222,6 +224,8 @@
           ocrText: isStr(e.ocrText, 5e6) ? e.ocrText : '', ocrLang: isStr(e.ocrLang, 20) ? e.ocrLang : '',
           pdf: new Blob([pdf], { type: 'application/pdf' }), images: []
         };
+        if (e.nfe && isStr(e.nfe.key, 44) && /^\d{44}$/.test(e.nfe.key)) rec.nfe = e.nfe;
+        if (Array.isArray(e.codes)) rec.codes = e.codes.filter((c) => c && isStr(c.text, 600) && isStr(c.format, 40)).slice(0, 8).map((c) => ({ format: c.format, text: c.text }));
         if (e.thumb) rec.thumb = new Blob([await get(e.thumb, prefix)], { type: 'image/jpeg' });
         for (const im of Array.isArray(e.images) ? e.images : []) rec.images.push(Uint8Array.from(await get(im, prefix)));
         out.docs.push(rec);

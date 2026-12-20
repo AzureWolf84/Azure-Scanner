@@ -139,6 +139,7 @@
       if (!term) return true;
       return d.name.toLowerCase().includes(term) ||
         (d.ocrText || '').toLowerCase().includes(term) ||
+        Codes.searchText(d).includes(term) ||
         docFolder(d).toLowerCase().includes(term) ||
         docTags(d).some((t) => t.toLowerCase().includes(term));
     });
@@ -219,6 +220,8 @@
       });
       li.appendChild(tags);
     }
+
+    if (d.nfe || (d.codes && d.codes.length)) li.appendChild(codesBox(d));
 
     if (d.ocrText) {
       const det = document.createElement('details');
@@ -857,6 +860,41 @@
       state.importQueue.push(...ok.files);
       processImportQueue();
     } catch (e) { toast(I18N.t('share.none')); }
+  }
+
+  /** Bloco "Códigos lidos": chave da NF-e (validada) e demais códigos, com cópia em um toque. */
+  function codesBox(d) {
+    const box = document.createElement('div');
+    box.className = 'codes-box';
+    const row = (label, value, shown) => {
+      const r = document.createElement('div');
+      r.className = 'code-row';
+      const t = document.createElement('span');
+      t.className = 'code-text';
+      t.textContent = label + ' ' + (shown || value);
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'secondary';
+      b.textContent = I18N.t('codes.copy');
+      b.addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(value); toast(I18N.t('codes.copied')); } catch (e) { toast(I18N.t('codes.copyFail')); }
+      });
+      r.append(t, b);
+      box.appendChild(r);
+    };
+    if (d.nfe) {
+      const n = d.nfe;
+      row(n.kind + ' (' + I18N.t('codes.keyValid') + (n.fromOcr ? ', ' + I18N.t('codes.fromOcr') : '') + '):', n.key, Codes.formatNfeKey(n.key));
+      const info = document.createElement('div');
+      info.className = 'code-info';
+      info.textContent = n.uf + ' · ' + String(n.month).padStart(2, '0') + '/' + n.year + ' · CNPJ ' + Codes.formatCnpj(n.cnpj) + ' · nº ' + n.number + ' · série ' + n.serie;
+      box.appendChild(info);
+    }
+    for (const c of d.codes || []) {
+      if (d.nfe && c.text === d.nfe.key) continue;
+      row(c.format.replace('_', ' ').toUpperCase() + ':', c.text, c.text.length > 90 ? c.text.slice(0, 90) + '…' : c.text);
+    }
+    return box;
   }
 
   async function processImportQueue() {
@@ -1766,22 +1804,34 @@
       for (const r of rendered) thumbs.push(await makeThumb(r));
 
       const ocr = await runOcr(rendered); // null quando o OCR está desligado ou indisponível
+      let scans = null; // leitura de códigos de barras/QR e chave da NF-e
+      if (readCodesOn()) {
+        toast(I18N.t('codes.reading'));
+        scans = mode === 'multi'
+          ? [await Codes.scanPages(rendered.map((r) => r.jpeg), ocr ? joinPageTexts(ocr.pages.map((p) => p.text)) : '')]
+          : await Promise.all(rendered.map((r, i) => Codes.scanPages([r.jpeg], ocr ? ocr.pages[i].text : '')));
+      }
+      const withCodes = (d, scan) => {
+        if (scan && scan.nfe) d.nfe = scan.nfe;
+        if (scan && scan.codes.length) d.codes = scan.codes;
+        return d;
+      };
       const docs = [];
       if (mode === 'multi') {
         const wm = getWatermark();
         const pages = rendered.map((r, i) => ({ jpeg: r.jpeg, w: r.w, h: r.h, words: ocr ? ocr.pages[i].words : undefined, watermark: wm || undefined }));
-        docs.push({ id: uid(), name: base, createdAt: now, pageCount: rendered.length, folder, tags: [], thumb: thumbs[0], images: rendered.map((r) => r.jpeg),
+        docs.push(withCodes({ id: uid(), name: base, createdAt: now, pageCount: rendered.length, folder, tags: [], thumb: thumbs[0], images: rendered.map((r) => r.jpeg),
           ocrText: ocr ? joinPageTexts(ocr.pages.map((p) => p.text)) : '',
           ocrLang: ocr ? ocr.lang : '',
-          pdf: blobFromBytes(await makePdf(pages, password), 'application/pdf') });
+          pdf: blobFromBytes(await makePdf(pages, password), 'application/pdf') }, scans && scans[0]));
       } else {
         for (let i = 0; i < rendered.length; i++) {
           const r = rendered[i];
           const name = rendered.length > 1 ? base + ' - ' + (i + 1) : base;
           const page = { jpeg: r.jpeg, w: r.w, h: r.h, words: ocr ? ocr.pages[i].words : undefined, watermark: getWatermark() || undefined };
-          docs.push({ id: uid(), name, createdAt: now + i, pageCount: 1, folder, tags: [], thumb: thumbs[i], images: [r.jpeg],
+          docs.push(withCodes({ id: uid(), name, createdAt: now + i, pageCount: 1, folder, tags: [], thumb: thumbs[i], images: [r.jpeg],
             ocrText: ocr ? ocr.pages[i].text : '', ocrLang: ocr ? ocr.lang : '',
-            pdf: blobFromBytes(await makePdf([page], password), 'application/pdf') });
+            pdf: blobFromBytes(await makePdf([page], password), 'application/pdf') }, scans && scans[i]));
         }
       }
       for (const d of docs) await saveDoc(d);
@@ -2278,6 +2328,7 @@
       refreshInstallCard();
     });
     $('#autoCaptureToggle').addEventListener('change', (e) => localStorage.setItem('azure-scanner.autoCapture', e.target.checked ? 'on' : 'off'));
+    $('#readCodesToggle').addEventListener('change', (e) => localStorage.setItem('azure-scanner.readCodes', e.target.checked ? 'on' : 'off'));
     $('#qualityAlertToggle').addEventListener('change', (e) => localStorage.setItem('azure-scanner.qualityAlert', e.target.checked ? 'on' : 'off'));
     $('#autoRotateToggle').addEventListener('change', (e) => localStorage.setItem('azure-scanner.autoRotate', e.target.checked ? 'on' : 'off'));
     $('#sharpenSelect').addEventListener('change', (e) => localStorage.setItem('azure-scanner.sharpen', e.target.value));
@@ -2325,6 +2376,7 @@
 
   /* ---------- Preferências de qualidade ---------- */
   function autoCaptureOn() { return localStorage.getItem('azure-scanner.autoCapture') !== 'off'; }
+  function readCodesOn() { return localStorage.getItem('azure-scanner.readCodes') !== 'off'; }
   function qualityAlertOn() { return localStorage.getItem('azure-scanner.qualityAlert') !== 'off'; }
   function autoRotateOn() { return localStorage.getItem('azure-scanner.autoRotate') !== 'off'; }
   function sharpenAmount() {
@@ -2334,6 +2386,7 @@
 
   function loadQualitySettings() {
     $('#autoCaptureToggle').checked = autoCaptureOn();
+    $('#readCodesToggle').checked = readCodesOn();
     $('#qualityAlertToggle').checked = qualityAlertOn();
     $('#autoRotateToggle').checked = autoRotateOn();
     $('#sharpenSelect').value = localStorage.getItem('azure-scanner.sharpen') || 'media';

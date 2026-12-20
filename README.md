@@ -75,6 +75,7 @@
 | `translate.js` | Tradução PT ↔ EN (Transformers.js) |
 | `latex.js` | Extração de fórmulas em LaTeX |
 | `backup.js` | Backup com SHA-256 e restauração |
+| `codes.js` | Códigos de barras/QR e chave da NF-e |
 | `i18n.js` | Textos em português e inglês |
 | `version.js` | Versão e histórico de mudanças |
 | `sw.js` | Cache offline (service worker) |

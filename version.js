@@ -4,9 +4,15 @@
 (function (root) {
   'use strict';
   const APP = {
-    version: '1.45.0',
+    version: '1.46.0',
     build: '2026-12-20',
     changelog: [
+      { version: '1.46.0', items: [
+        'Leitura de códigos ao salvar: código de barras (Code 128, EAN, ITF, Code 39), QR e Data Matrix das páginas são lidos e guardados no documento, com botão de copiar.',
+        'Chave de acesso da NF-e/NFC-e: o app valida os 44 dígitos pelo dígito verificador (módulo 11) e mostra UF, mês/ano, CNPJ, número e série. Se o código não for lido, tenta achar a chave no texto do OCR.',
+        'A busca da biblioteca encontra documentos pela chave (com ou sem espaços) e pelo conteúdo dos códigos. O backup preserva esses dados.',
+        'No Android usa o leitor nativo do navegador; no PC, o ZXing embutido (Apache-2.0), sem rede. Pode ser desligado em Configurações.'
+      ] },
       { version: '1.45.0', items: [
         'Receber pelo Compartilhar: com o app instalado no Android, o Azure Scanner aparece na lista "Compartilhar" da Galeria e de outros apps; as imagens enviadas abrem direto na revisão de página.',
         'Aceita até 30 imagens por vez (máx. 60 MB cada); outros tipos de arquivo são ignorados com aviso.'
