@@ -1576,6 +1576,80 @@
   };
 
   /** Reduz a imagem para que o maior lado caiba em maxSide (amostragem simples, rápida). */
+
+  /**
+   * Avalia a nitidez e o reflexo de uma página já recortada.
+   * Nitidez: p99 do gradiente dividido pelo contraste (p95 - p5) da página, medido em até ~1400 px
+   * (média em blocos), o que torna o valor independente da resolução e da cor do papel.
+   * Calibrado com texto de 11 pt a 300 dpi desfocado: sem desfoque ~1,0; sigma 2 px ~0,5; sigma 4 px ~0,27.
+   * Reflexo: blocos de 16 px quase todos saturados (todos os canais >= 252) e eles somam entre 3% e 60% da página;
+   * papel todo estourado (mais de 60% dos blocos ou mediana >= 245) é superexposição, não reflexo localizado.
+   * Retorna {sharpness, glare, blurry, glared, issues:[]}; sharpness é null quando a página não tem
+   * contraste suficiente para medir (folha em branco).
+   */
+  Core.QUALITY = { blurBelow: 0.28, glareCells: 0.03, glareMax: 0.6, washedMedian: 245, minContrast: 35 };
+  Core.qualityCheck = function (rgba, w, h) {
+    const Q = Core.QUALITY;
+    const k = Math.max(1, Math.floor(Math.max(w, h) / 1400));
+    const sw = Math.floor(w / k), sh = Math.floor(h / k);
+    const out = { sharpness: null, glare: 0, blurry: false, glared: false, issues: [] };
+    if (sw < 16 || sh < 16) return out;
+    const g = new Float32Array(sw * sh);
+    const n2 = k * k;
+    for (let y = 0; y < sh; y++) {
+      for (let x = 0; x < sw; x++) {
+        let acc = 0;
+        for (let yy = 0; yy < k; yy++) {
+          let i = ((y * k + yy) * w + x * k) * 4;
+          for (let xx = 0; xx < k; xx++, i += 4) acc += rgba[i] * 0.299 + rgba[i + 1] * 0.587 + rgba[i + 2] * 0.114;
+        }
+        g[y * sw + x] = acc / n2;
+      }
+    }
+    // percentis por histograma
+    const hist = new Uint32Array(256);
+    for (let i = 0; i < g.length; i++) hist[Math.min(255, g[i] | 0)]++;
+    const pct = (p) => { let c = 0; const t = p * g.length; for (let v = 0; v < 256; v++) { c += hist[v]; if (c >= t) return v; } return 255; };
+    const contrast = pct(0.95) - pct(0.05);
+    const median = pct(0.5);
+    if (contrast >= Q.minContrast) {
+      const gh = new Uint32Array(512); // gradiente em passos de 0,5 (máx. 255 * 1,414 / 2 * 2)
+      let cnt = 0;
+      for (let y = 1; y < sh - 1; y++) {
+        for (let x = 1; x < sw - 1; x++) {
+          const i = y * sw + x;
+          const gx = (g[i + 1] - g[i - 1]) / 2, gy = (g[i + sw] - g[i - sw]) / 2;
+          gh[Math.min(511, Math.round(Math.hypot(gx, gy) * 2))]++;
+          cnt++;
+        }
+      }
+      let c = 0, p99 = 0;
+      for (let v = 0; v < 512; v++) { c += gh[v]; if (c >= 0.99 * cnt) { p99 = v / 2; break; } }
+      out.sharpness = p99 / contrast;
+      out.blurry = out.sharpness < Q.blurBelow;
+    }
+    // reflexo: blocos de 16 px (no tamanho reduzido) quase todos estourados
+    const B = 16, bx = Math.floor(sw / B), by = Math.floor(sh / B);
+    let blown = 0;
+    for (let cy = 0; cy < by; cy++) {
+      for (let cx = 0; cx < bx; cx++) {
+        let hit = 0;
+        for (let y = 0; y < B; y++) {
+          for (let x = 0; x < B; x++) {
+            const i = ((cy * B + y) * k) * w * 4 + ((cx * B + x) * k) * 4;
+            if (rgba[i] >= 252 && rgba[i + 1] >= 252 && rgba[i + 2] >= 252) hit++;
+          }
+        }
+        if (hit >= B * B * 0.85) blown++;
+      }
+    }
+    out.glare = bx * by ? blown / (bx * by) : 0;
+    out.glared = out.glare >= Q.glareCells && out.glare <= Q.glareMax && median < Q.washedMedian;
+    if (out.blurry) out.issues.push('blur');
+    if (out.glared) out.issues.push('glare');
+    return out;
+  };
+
   Core.downsample = function (rgba, w, h, maxSide) {
     const k = Math.min(1, maxSide / Math.max(w, h));
     const sw = Math.max(2, Math.round(w * k)), sh = Math.max(2, Math.round(h * k));

@@ -4,9 +4,13 @@
 (function (root) {
   'use strict';
   const APP = {
-    version: '1.43.0',
+    version: '1.44.0',
     build: '2026-12-20',
     changelog: [
+      { version: '1.44.0', items: [
+        'Alerta de qualidade: ao confirmar uma página, o app mede a nitidez do texto e procura reflexo forte; se algo estiver ruim, pergunta se você quer refazer a foto antes de seguir.',
+        'A medida de nitidez é independente da resolução e da cor do papel; folha em branco e modo "Restaurar foto" não geram alerta. Pode ser desligado em Configurações.'
+      ] },
       { version: '1.43.0', items: [
         'Backup verificável: o ZIP exportado agora leva as páginas, a miniatura, o texto do OCR, a pasta e as etiquetas de cada documento, com um manifesto que guarda o SHA-256 de cada arquivo. Os PDFs continuam legíveis na raiz do ZIP.',
         'Novo botão "Restaurar backup (ZIP)" em Configurações: confere cada arquivo antes de gravar, recusa só o documento adulterado ou corrompido, nunca sobrescreve um documento que já existe no aparelho e grava tudo de uma vez.',

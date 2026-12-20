@@ -1166,6 +1166,19 @@
       const warpedRaw = await warpForCurrent(cur, 3500);
       let warped = autoRotateOn() ? await Heavy.run('deskew', [warpedRaw.data, warpedRaw.w, warpedRaw.h]) : warpedRaw;
       warped = await Heavy.run('trimMargins', [warped.data, warped.w, warped.h]);
+      if (qualityAlertOn() && !cur.restore && !cur.qualityAsked) {
+        const q = await Heavy.run('qualityCheck', [warped.data, warped.w, warped.h]);
+        if (q.issues.length) {
+          const key = q.issues.length > 1 ? 'quality.both' : 'quality.' + q.issues[0];
+          if (confirm(I18N.t(key))) {
+            cur.confirming = false;
+            cancelReview();
+            if (!cur.fromImport) startCamera();
+            return;
+          }
+          cur.qualityAsked = true; // o usuário optou por manter: não pergunta de novo nesta foto
+        }
+      }
       if (removeSkinOn()) warped = await Heavy.run('removeSkin', [warped.data, warped.w, warped.h]);
       const parts = cur.book ? splitSpreadParts(warped) : [warped];
       for (const part of parts) {
@@ -2241,6 +2254,7 @@
       refreshInstallCard();
     });
     $('#autoCaptureToggle').addEventListener('change', (e) => localStorage.setItem('azure-scanner.autoCapture', e.target.checked ? 'on' : 'off'));
+    $('#qualityAlertToggle').addEventListener('change', (e) => localStorage.setItem('azure-scanner.qualityAlert', e.target.checked ? 'on' : 'off'));
     $('#autoRotateToggle').addEventListener('change', (e) => localStorage.setItem('azure-scanner.autoRotate', e.target.checked ? 'on' : 'off'));
     $('#sharpenSelect').addEventListener('change', (e) => localStorage.setItem('azure-scanner.sharpen', e.target.value));
     $('#shutterToggle').addEventListener('change', (e) => localStorage.setItem('azure-scanner.shutterSound', e.target.checked ? 'on' : 'off'));
@@ -2287,6 +2301,7 @@
 
   /* ---------- Preferências de qualidade ---------- */
   function autoCaptureOn() { return localStorage.getItem('azure-scanner.autoCapture') !== 'off'; }
+  function qualityAlertOn() { return localStorage.getItem('azure-scanner.qualityAlert') !== 'off'; }
   function autoRotateOn() { return localStorage.getItem('azure-scanner.autoRotate') !== 'off'; }
   function sharpenAmount() {
     const level = localStorage.getItem('azure-scanner.sharpen') || 'media';
@@ -2295,6 +2310,7 @@
 
   function loadQualitySettings() {
     $('#autoCaptureToggle').checked = autoCaptureOn();
+    $('#qualityAlertToggle').checked = qualityAlertOn();
     $('#autoRotateToggle').checked = autoRotateOn();
     $('#sharpenSelect').value = localStorage.getItem('azure-scanner.sharpen') || 'media';
     $('#shutterToggle').checked = localStorage.getItem('azure-scanner.shutterSound') === 'on';
