@@ -2258,6 +2258,8 @@
     $('#brightRange').addEventListener('input', (e) => { if (state.current) { state.current.tone.b = +e.target.value; $('#previewWrap').hidden = true; } });
     $('#contrastRange').addEventListener('input', (e) => { if (state.current) { state.current.tone.c = +e.target.value; $('#previewWrap').hidden = true; } });
     $('#btnExport').addEventListener('click', exportData);
+    $('#btnRestore').addEventListener('click', () => $('#fileRestore').click());
+    $('#fileRestore').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; restoreBackup(f); });
     $('#btnWipe').addEventListener('click', wipeAll);
     $('#termsCheck').addEventListener('change', (e) => { $('#btnTermsOk').disabled = !e.target.checked; });
     $('#btnTermsOk').addEventListener('click', acceptTerms);
@@ -2562,20 +2564,10 @@
   async function exportData() {
     const docs = (await listDocs()).filter((d) => !d.deletedAt);
     if (!docs.length) { toast(I18N.t('settings.noData')); return; }
-    const enc = new TextEncoder();
-    const files = [], meta = [];
-    let n = 0;
-    for (const d of docs) {
-      n++;
-      const prefix = String(n).padStart(3, '0');
-      const safe = String(d.name || 'documento').replace(/[\\/:*?"<>|]+/g, '_');
-      const name = prefix + ' - ' + safe + '.pdf';
-      files.push({ name, data: new Uint8Array(await d.pdf.arrayBuffer()) });
-      meta.push({ tipo: 'documento', arquivo: name, nome: d.name, criado: new Date(d.createdAt).toISOString(),
-        paginas: d.pageCount, pasta: d.folder || '', etiquetas: d.tags || [] });
-    }
-    files.push({ name: 'dados.json', data: enc.encode(JSON.stringify(meta, null, 2)) });
-    const zip = Core.buildZip(files);
+    toast(I18N.t('backup.working'));
+    try {
+    const built = await Backup.build(docs, { appVersion: (self.AZURE_SCANNER_VERSION || {}).version || '' });
+    const zip = Core.buildZip(built.files);
     const url = URL.createObjectURL(new Blob([zip], { type: 'application/zip' }));
     const a = document.createElement('a');
     a.href = url;
@@ -2584,7 +2576,66 @@
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
+    await setConfig('lastBackupAt', new Date().toISOString());
     toast(I18N.t('settings.exported'));
+    } catch (e) { alert(I18N.t('backup.fail', { msg: e.message || String(e) })); }
+  }
+
+  async function getConfig(key) {
+    try {
+      const db = await openDB();
+      const v = await new Promise((res, rej) => { const r = db.transaction('config').objectStore('config').get(key); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+      db.close();
+      return v ? v.value : null;
+    } catch (e) { return null; }
+  }
+  async function setConfig(key, value) {
+    try {
+      const db = await openDB();
+      await new Promise((res, rej) => { const t = db.transaction('config', 'readwrite'); t.objectStore('config').put({ key, value }); t.oncomplete = res; t.onerror = () => rej(t.error); });
+      db.close();
+    } catch (e) { /* lembrete é opcional */ }
+  }
+
+  async function restoreBackup(file) {
+    if (!file) return;
+    try {
+      toast(I18N.t('backup.verifying'));
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const existing = (await listDocs()).map((d) => d.id);
+      const plan = await Backup.plan(bytes, existing);
+      if (!plan.docs.length) {
+        alert(I18N.t('backup.nothing', { existing: plan.existing, skipped: plan.skipped.length }));
+        return;
+      }
+      let msg = I18N.t('backup.confirm', { n: plan.docs.length, existing: plan.existing, skipped: plan.skipped.length });
+      if (plan.legacy) msg += '\n\n' + I18N.t('backup.legacy');
+      if (plan.skipped.length) msg += '\n\n' + plan.skipped.slice(0, 5).map((x) => '• ' + x.name + ': ' + x.reason).join('\n');
+      if (!confirm(msg)) return;
+      const db = await openDB();
+      await new Promise((res, rej) => {
+        const t = db.transaction('docs', 'readwrite');
+        const st = t.objectStore('docs');
+        for (const d of plan.docs) st.add(d); // add (não put): nunca sobrescreve
+        t.oncomplete = res;
+        t.onerror = () => rej(t.error);
+        t.onabort = () => rej(t.error);
+      });
+      db.close();
+      toast(I18N.t('backup.done', { n: plan.docs.length }));
+      if (typeof renderLibrary === 'function') renderLibrary();
+    } catch (e) {
+      alert(I18N.t('backup.fail', { msg: e.message || String(e) }));
+    }
+  }
+
+  async function maybeRemindBackup() {
+    const docs = (await listDocs()).filter((d) => !d.deletedAt);
+    const now = Date.now();
+    if (!Backup.shouldRemind({ docCount: docs.length, now, lastBackupAt: await getConfig('lastBackupAt'),
+      lastRemindAt: await getConfig('lastRemindAt'), oldestDocAt: docs.reduce((m, d) => Math.min(m, d.createdAt), now) })) return;
+    await setConfig('lastRemindAt', new Date(now).toISOString());
+    toast(I18N.t('backup.remind'));
   }
 
   async function wipeAll() {
@@ -2687,6 +2738,7 @@
     if (!termsAccepted()) setTimeout(openTerms, 1300);
     else if (localStorage.getItem('azure-scanner.tourSeen') !== '1') setTimeout(openTour, 1300);
     requestPersistence();
+    setTimeout(() => { maybeRemindBackup(); }, 4000);
     setTimeout(() => offerDraftRestore().catch(() => {}), 2000);
     show('home');
     renderLibrary().catch(() => toast('Não foi possível abrir a biblioteca.'));

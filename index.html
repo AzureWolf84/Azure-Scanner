@@ -105,6 +105,8 @@
       <h2 data-i18n="settings.data">Meus dados</h2>
       <div class="actions">
         <button id="btnExport" class="secondary" type="button" data-i18n="settings.export">Exportar meus dados (ZIP)</button>
+        <button id="btnRestore" class="secondary" type="button" data-i18n="backup.restore">Restaurar backup (ZIP)</button>
+        <input id="fileRestore" type="file" accept=".zip,application/zip" hidden>
         <button id="btnWipe" class="secondary danger" type="button" data-i18n="settings.wipe">Apagar todos os meus dados</button>
       </div>
       <h2 data-i18n="settings.storage">Armazenamento</h2>
@@ -360,6 +362,7 @@
   <script src="core.js"></script>
   <script src="crypt.js"></script>
   <script src="i18n.js"></script>
+  <script src="backup.js"></script>
   <script src="ocr.js"></script>
   <script src="translate.js"></script>
   <script src="latex.js"></script>

@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## 1.43.0
+- Backup verificável: o ZIP exportado agora leva as páginas, a miniatura, o texto do OCR, a pasta e as etiquetas de cada documento, com um manifesto que guarda o SHA-256 de cada arquivo. Os PDFs continuam legíveis na raiz do ZIP.
+- Novo botão "Restaurar backup (ZIP)" em Configurações: confere cada arquivo antes de gravar, recusa só o documento adulterado ou corrompido, nunca sobrescreve um documento que já existe no aparelho e grava tudo de uma vez.
+- ZIPs gerados por versões anteriores também são aceitos (restaura só os PDFs, sem prova de integridade).
+- Lembrete de backup: aviso discreto quando nunca houve backup (após 3 dias) ou o último tem mais de 14 dias.
+
 ## 1.42.0
 - Fórmulas em LaTeX funcionam: o botão "Extrair fórmula (LaTeX)" reconhece a fórmula da página atual, com o modelo pix2tex (via RapidLatexOCR, licença MIT) executado no próprio aparelho.
 - O modelo (cerca de 170 MiB) é baixado uma única vez, com aviso de tamanho antes de começar. Cada arquivo é conferido por SHA-256 antes de ser gravado; se a primeira fonte falhar, a segunda é usada.
