@@ -245,6 +245,7 @@
     if (d.ocrText) actions.appendChild(actionButton(I18N.t('btn.copyText'), 'secondary', () => copyText(d)));
     if (navigator.canShare) actions.appendChild(actionButton(I18N.t('btn.share'), 'secondary', () => shareDocument(d)));
     actions.appendChild(actionButton(I18N.t('btn.rename'), 'secondary', () => renameDocument(d)));
+    actions.appendChild(actionButton(I18N.t('btn.redact'), 'secondary', () => redactDocument(d)));
     if (d.pageCount > 1) actions.appendChild(actionButton(I18N.t('btn.split'), 'secondary', () => splitDocument(d)));
     actions.appendChild(actionButton(I18N.t('btn.organize'), 'secondary', () => organizeDocument(d)));
     actions.appendChild(actionButton(I18N.t('btn.delete'), 'secondary danger', () => removeDocument(d)));
@@ -389,6 +390,108 @@
       toast(I18N.t(texts || !d.ocrText ? 'mix.split' : 'mix.splitNoText', { n: created.length }));
       renderLibrary();
     } catch (e) { mixFailed(e); }
+  }
+
+  /* ---------- Tarja de dados pessoais ---------- */
+  /** OCR direto sobre páginas {w,h,jpeg}, sem depender dos controles da tela de salvar. */
+  async function ocrJpegPages(pages, lang) {
+    const session = await Ocr.openSession(lang);
+    const out = [];
+    try {
+      for (let i = 0; i < pages.length; i++) {
+        toast(I18N.t('redact.reading', { i: i + 1, n: pages.length }));
+        try { out.push(await session.recognize(blobFromBytes(pages[i].jpeg, 'image/jpeg'), pages[i].w, pages[i].h)); }
+        catch (e) { out.push({ text: '', words: [] }); }
+      }
+    } finally { await session.close(); }
+    return out;
+  }
+
+  /** Pinta tarjas pretas sobre o JPEG e devolve o JPEG novo; os pixels originais não sobrevivem. */
+  async function paintBoxes(jpeg, w, h, boxes) {
+    const bmp = await createImageBitmap(blobFromBytes(jpeg, 'image/jpeg'));
+    const c = document.createElement('canvas');
+    c.width = bmp.width; c.height = bmp.height;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(bmp, 0, 0);
+    if (bmp.close) bmp.close();
+    ctx.fillStyle = '#000';
+    const sx = c.width / w, sy = c.height / h;
+    for (const b of boxes) ctx.fillRect(b.x0 * sx, b.y0 * sy, (b.x1 - b.x0) * sx, (b.y1 - b.y0) * sy);
+    return encodeJpeg(c, 0.92);
+  }
+
+  /** Mostra as ocorrências para conferência; devolve o conjunto de índices marcados ou null. */
+  function askRedactions(items) {
+    return new Promise((resolve) => {
+      const dlg = $('#redactDialog');
+      const ul = $('#rdList');
+      ul.textContent = '';
+      $('#rdHint').textContent = I18N.t('redact.hint', { n: items.length });
+      const boxes = items.map((it, i) => {
+        const li = document.createElement('li');
+        const lab = document.createElement('label');
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = true;
+        const span = document.createElement('span');
+        span.textContent = I18N.t('redact.item', { page: it.page + 1, type: I18N.t('redact.type.' + it.f.type), text: Pii.maskForDisplay(it.f.text) });
+        lab.append(cb, span);
+        li.appendChild(lab);
+        ul.appendChild(li);
+        return cb;
+      });
+      dlg.hidden = false;
+      const done = (v) => { dlg.hidden = true; $('#rdOk').removeEventListener('click', ok); $('#rdCancel').removeEventListener('click', no); resolve(v); };
+      const ok = () => done(new Set(boxes.map((b, i) => (b.checked ? i : -1)).filter((i) => i >= 0)));
+      const no = () => done(null);
+      $('#rdOk').addEventListener('click', ok);
+      $('#rdCancel').addEventListener('click', no);
+    });
+  }
+
+  async function redactDocument(d) {
+    try {
+      const pages = await docPages(d);
+      const lang = d.ocrLang || $('#ocrLang').value || 'por';
+      const cache = await getCache();
+      if (!(await Models.isInstalled(cache, lang))) { alert(I18N.t('redact.noOcr')); return; }
+      const ocr = await ocrJpegPages(pages, lang);
+      const items = [];
+      ocr.forEach((pg, i) => Pii.find(pg.words || []).forEach((f) => items.push({ page: i, f })));
+      if (!items.length) { alert(I18N.t('redact.none')); return; }
+      const chosen = await askRedactions(items);
+      if (!chosen) return;
+      if (!chosen.size) { toast(I18N.t('redact.nothing')); return; }
+      toast(I18N.t('mix.working'));
+      const out = [];
+      const texts = [];
+      for (let i = 0; i < pages.length; i++) {
+        const mine = items.map((it, k) => ({ it, k })).filter((x) => x.it.page === i && chosen.has(x.k)).map((x) => x.it.f);
+        if (!mine.length) { out.push(pages[i]); texts.push(ocr[i].text || ''); continue; }
+        const pg = pages[i];
+        const boxes = Pii.boxesFor(mine, 4, pg.w, pg.h);
+        const live = Pii.surviving(ocr[i].words || [], boxes);
+        // a camada de texto original contém o dado: é descartada; só a marca d'água é mantida
+        const mark = pg.extra.split('\n').filter((l) => l.startsWith('q BT ')).join('\n');
+        out.push({ w: pg.w, h: pg.h, jpeg: await paintBoxes(pg.jpeg, pg.w, pg.h, boxes), words: live, extra: mark });
+        texts.push(Pii.wordsToText(live));
+      }
+      const created = await docFromPages(out, {
+        name: d.name + I18N.t('redact.suffix'), folder: d.folder || '', tags: docTags(d).slice(),
+        ocrText: texts.some(Boolean) ? Core.joinPageTexts(texts) : '', ocrLang: lang
+      });
+      await commitMix([created], []);
+      renderLibrary();
+      toast(I18N.t('redact.done', { n: chosen.size }));
+      if (confirm(I18N.t('redact.trashOriginal', { name: d.name }))) {
+        const o = await getDoc(d.id);
+        if (o) { o.deletedAt = Date.now(); await saveDoc(o); renderLibrary(); }
+      }
+    } catch (e) {
+      if (/Ocr|worker|tesseract|OCR/i.test(String((e && e.message) || ''))) alert(I18N.t('redact.noOcr'));
+      else mixFailed(e);
+    }
   }
 
   async function bulkTrash() {

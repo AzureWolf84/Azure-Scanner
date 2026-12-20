@@ -4,9 +4,14 @@
 (function (root) {
   'use strict';
   const APP = {
-    version: '1.51.0',
+    version: '1.52.0',
     build: '2026-12-20',
     changelog: [
+      { version: '1.52.0', items: [
+        'Tarja de dados pessoais: em cada documento, "Tarjar dados" procura CPF e CNPJ (validados pelos dígitos verificadores) e placas (antiga e Mercosul), mostra a lista para conferência e cobre os escolhidos com tarja preta.',
+        'A tarja apaga os pixels da imagem e remove o texto reconhecido correspondente; o PDF novo é uma nova versão e o original é mantido (você decide se vai para a lixeira).',
+        'Limites: só acha o que o OCR leu; nome, RG, endereço e telefone não são detectados. A chave da NF-e e os códigos lidos não vão para a versão tarjada.'
+      ] },
       { version: '1.51.0', items: [
         'Juntar documentos já salvos: no modo Selecionar, marque 2 ou mais e toque em Juntar. As páginas, o texto reconhecido e a marca d\'água são reaproveitados sem refazer nada.',
         'Dividir um documento: informe intervalos (1-3, 4, 6-8) ou "todas". Páginas não citadas formam o último documento.',

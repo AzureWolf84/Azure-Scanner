@@ -270,6 +270,17 @@
       </div>
     </div>
   </div>
+  <div id="redactDialog" class="dialog" hidden role="dialog" aria-modal="true" aria-labelledby="rdTitle">
+    <div class="dialog-card">
+      <h2 id="rdTitle" data-i18n="redact.title">Tarjar dados pessoais</h2>
+      <p id="rdHint" class="hint"></p>
+      <ul id="rdList" class="redact-list"></ul>
+      <div class="actions">
+        <button id="rdOk" class="primary" type="button" data-i18n="redact.apply">Aplicar tarja</button>
+        <button id="rdCancel" class="ghost" type="button" data-i18n="btn.cancel">Cancelar</button>
+      </div>
+    </div>
+  </div>
   <div id="backupDialog" class="dialog" hidden role="dialog" aria-modal="true" aria-labelledby="bkTitle">
     <div class="dialog-card">
       <h2 id="bkTitle" data-i18n="backup.pwTitle">Senha do backup</h2>
@@ -407,6 +418,7 @@
   <script src="i18n.js"></script>
   <script src="backup.js"></script>
   <script src="codes.js"></script>
+  <script src="pii.js"></script>
   <script src="ocr.js"></script>
   <script src="translate.js"></script>
   <script src="latex.js"></script>
