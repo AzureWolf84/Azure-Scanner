@@ -1509,6 +1509,37 @@
   };
 
   /** Soma os bytes guardados por documentos: PDF e imagens tratadas de cada página. */
+  /** Bytes que um lote de documentos ocupa ao ser gravado (PDF + páginas + miniatura + texto). */
+  Core.estimateDocBytes = function (docs) {
+    const size = (x) => (!x ? 0 : typeof x.byteLength === 'number' ? x.byteLength : typeof x.size === 'number' ? x.size : typeof x.length === 'number' ? x.length : 0);
+    let total = 0;
+    for (const d of docs || []) {
+      total += size(d.pdf) + size(d.thumb) + size(d.ocrText) * 2;
+      for (const img of d.images || []) total += size(img);
+    }
+    return total;
+  };
+
+  /**
+   * Decide se cabe gravar `needed` bytes. est = {usage, quota} de navigator.storage.estimate().
+   * level: 'ok' | 'warn' (cabe, mas sobra pouco) | 'block' (não cabe) | 'unknown' (sem estimativa).
+   * Margem: 25% do necessário + 10 MB (sobrecarga do IndexedDB e outros dados do app).
+   */
+  Core.storageCheck = function (needed, est) {
+    const quota = est && Number(est.quota), usage = (est && Number(est.usage)) || 0;
+    if (!quota || !isFinite(quota) || quota <= 0) return { level: 'unknown', free: null, needed };
+    const free = Math.max(0, quota - usage);
+    const margin = Math.round(needed * 0.25) + 10 * 1024 * 1024;
+    const level = free < needed ? 'block' : free < needed + margin ? 'warn' : 'ok';
+    return { level, free, needed, margin };
+  };
+
+  /** Reconhece falta de espaço do navegador (nomes e códigos variam entre Chrome, Firefox e Safari). */
+  Core.isQuotaError = function (e) {
+    if (!e) return false;
+    return e.name === 'QuotaExceededError' || e.code === 22 || e.code === 1014 || /quota|disk (is )?full|no space/i.test(String(e.message || ''));
+  };
+
   Core.sumDocumentBytes = function (docs) {
     const size = (x) => {
       if (!x) return 0;

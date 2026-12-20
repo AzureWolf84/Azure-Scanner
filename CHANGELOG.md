@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## 1.49.0
+- Proteção contra armazenamento cheio: antes de salvar, o app estima o espaço livre e bloqueia (sem gravar nada) ou pede confirmação quando o lote não cabe ou sobra pouco.
+- Se o aparelho recusar a gravação no meio do lote, o que já entrou é desfeito e as páginas da sessão são mantidas para você tentar de novo.
+- O app agora verifica se o navegador concedeu armazenamento persistente, mostra o resultado em Configurações e avisa uma vez quando não concedeu.
+
 ## 1.48.0
 - Correção de segurança: o backup sem senha deixou de exportar páginas, miniatura, texto do OCR e códigos de documentos protegidos por senha; nesses casos só o PDF cifrado sai, e o app avisa.
 - Backup cifrado: ao exportar, defina uma senha (mín. 8 caracteres) e o arquivo inteiro vira um .azb cifrado com AES-256-GCM (chave derivada por PBKDF2-SHA256, 600 mil iterações). Dentro dele vai tudo, inclusive os documentos protegidos.

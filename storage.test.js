@@ -1,0 +1,17 @@
+const Core = require('./core.js');
+let f = 0, p = 0; const ok = (c, m) => { if (c) p++; else { f++; console.log('FALHA:', m); } };
+const MB = 1024 * 1024;
+const blob = (n) => ({ size: n });
+ok(Core.estimateDocBytes([{ pdf: blob(100), thumb: blob(10), images: [new Uint8Array(50), new Uint8Array(30)], ocrText: 'abcd' }]) === 100 + 10 + 80 + 8, 'soma pdf+miniatura+páginas+texto');
+ok(Core.estimateDocBytes([]) === 0 && Core.estimateDocBytes(undefined) === 0 && Core.estimateDocBytes([{}]) === 0, 'entradas vazias');
+ok(Core.storageCheck(5 * MB, { usage: 0, quota: 1000 * MB }).level === 'ok', 'folga grande: ok');
+ok(Core.storageCheck(5 * MB, { usage: 990 * MB, quota: 1000 * MB }).level === 'warn', 'cabe mas sem margem: aviso');
+ok(Core.storageCheck(50 * MB, { usage: 990 * MB, quota: 1000 * MB }).level === 'block', 'não cabe: bloqueia');
+ok(Core.storageCheck(5 * MB, { usage: 2000 * MB, quota: 1000 * MB }).level === 'block', 'uso acima da cota não gera free negativo');
+ok(Core.storageCheck(5 * MB, { usage: 2000 * MB, quota: 1000 * MB }).free === 0, 'free nunca negativo');
+ok(Core.storageCheck(5 * MB, undefined).level === 'unknown' && Core.storageCheck(5 * MB, { usage: 1 }).level === 'unknown' && Core.storageCheck(5 * MB, { quota: 0 }).level === 'unknown', 'sem estimativa: unknown');
+ok(Core.storageCheck(5 * MB, { usage: NaN, quota: 100 * MB }).level === 'ok', 'usage inválido tratado como 0');
+ok(Core.storageCheck(0, { usage: 0, quota: 5 * MB }).level === 'warn', 'cota menor que a margem de 10 MB: só aviso');
+ok(Core.isQuotaError({ name: 'QuotaExceededError' }) && Core.isQuotaError({ code: 22 }) && Core.isQuotaError({ message: 'The disk is full' }), 'reconhece erro de cota');
+ok(!Core.isQuotaError(new Error('outro')) && !Core.isQuotaError(null), 'não confunde outros erros');
+console.log(`Testes de armazenamento: ${p} aprovados, ${f} falhas`); process.exit(f ? 1 : 0);

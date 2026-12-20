@@ -74,7 +74,7 @@
 | `ocr.js` | Reconhecimento de texto (Tesseract.js) |
 | `translate.js` | Tradução PT ↔ EN (Transformers.js) |
 | `latex.js` | Extração de fórmulas em LaTeX |
-| `backup.js` | Backup com SHA-256 e restauração |
+| `backup.js` | Backup com SHA-256, cifra opcional com senha (AES-256-GCM) e restauração |
 | `codes.js` | Códigos de barras/QR e chave da NF-e |
 | `i18n.js` | Textos em português e inglês |
 | `version.js` | Versão e histórico de mudanças |

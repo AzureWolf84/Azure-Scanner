@@ -1940,7 +1940,17 @@
             pdf: blobFromBytes(await makePdf([page], password), 'application/pdf') }, scans && scans[i]));
         }
       }
-      for (const d of docs) await saveDoc(d);
+      const verdict = await checkSpaceFor(docs);
+      if (verdict.level === 'block') { alert(I18N.t('space.block', { need: Core.formatBytes(verdict.needed), free: Core.formatBytes(verdict.free || 0) })); return; }
+      if (verdict.level === 'warn' && !confirm(I18N.t('space.warn', { need: Core.formatBytes(verdict.needed), free: Core.formatBytes(verdict.free || 0) }))) return;
+      const savedIds = [];
+      try {
+        for (const d of docs) { await saveDoc(d); savedIds.push(d.id); }
+      } catch (err) {
+        // desfaz o que já entrou neste lote: nunca deixa gravação pela metade
+        for (const id of savedIds) { try { await deleteDoc(id); } catch (e2) { /* melhor esforço */ } }
+        throw err;
+      }
       bumpProfileSeq(base);
       if (appliedProfile) localStorage.setItem('azure-scanner.lastProfile', appliedProfile.id); else localStorage.removeItem('azure-scanner.lastProfile');
       clearThumbs();
@@ -1957,8 +1967,10 @@
       toast(msg);
       show('home');
       renderLibrary();
+      maybeWarnNotPersistent();
     } catch (e) {
-      toast('Não foi possível salvar. Verifique o armazenamento do aparelho.');
+      if (Core.isQuotaError(e)) alert(I18N.t('space.quota'));
+      else toast('Não foi possível salvar. Verifique o armazenamento do aparelho.');
     } finally {
       btn.disabled = false;
     }
@@ -2485,8 +2497,29 @@
     }
   }
 
+  /** 'granted' | 'denied' | 'unsupported' | 'unknown' */
+  let persistState = 'unknown';
   async function requestPersistence() {
-    try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) { /* opcional */ }
+    try {
+      if (!(navigator.storage && navigator.storage.persist)) { persistState = 'unsupported'; return; }
+      let ok = navigator.storage.persisted ? await navigator.storage.persisted() : false;
+      if (!ok) ok = await navigator.storage.persist();
+      persistState = ok ? 'granted' : 'denied';
+    } catch (e) { persistState = 'unknown'; }
+  }
+
+  /** Espaço livre estimado e veredito para gravar `docs`. */
+  async function checkSpaceFor(docs) {
+    let est = null;
+    try { if (navigator.storage && navigator.storage.estimate) est = await navigator.storage.estimate(); } catch (e) { /* sem estimativa */ }
+    return Core.storageCheck(Core.estimateDocBytes(docs), est);
+  }
+
+  /** Avisa uma única vez que o navegador pode apagar os dados se faltar espaço no aparelho. */
+  function maybeWarnNotPersistent() {
+    if (persistState !== 'denied' || localStorage.getItem('azure-scanner.persistWarned') === '1') return;
+    localStorage.setItem('azure-scanner.persistWarned', '1');
+    setTimeout(() => alert(I18N.t('space.notPersistent')), 600);
   }
 
   /* ---------- Preferências de qualidade ---------- */
@@ -2954,6 +2987,7 @@
       const est = await navigator.storage.estimate();
       text += ' · ' + I18N.t('storage.total', { used: Core.formatBytes(est.usage || 0), quota: Core.formatBytes(est.quota || 0) });
     }
+    text += ' · ' + I18N.t('space.persist.' + (persistState === 'granted' ? 'granted' : persistState === 'denied' ? 'denied' : 'unknown'));
     $('#storageInfo').textContent = text;
   }
 
