@@ -1,5 +1,5 @@
 /* Azure Scanner - tradução offline PT <-> EN (Etapa 5).
- * Modelos Opus-MT executados no navegador com Transformers.js (./vendor), guardados no
+ * Modelos Opus-MT executados no navegador com Transformers.js (publicado junto com o app), guardados no
  * Cache Storage do app (./models/ai/<modelo>/...). Dependências injetáveis para testes. */
 (function (root) {
   'use strict';
@@ -8,8 +8,8 @@
   Translator.CACHE_NAME = 'azure-scanner-models';
   Translator.MAX_CHARS = 400; // tamanho máximo de cada trecho enviado ao modelo
 
-  // Arquivos de cada direção. Modelos e caminhos confirmados pelo cliente (Hugging Face, Xenova/opus-mt).
-  // O mesmo layout é usado no cache e no runtime (Transformers.js).
+  // Arquivos de cada direção (conferidos na lista de arquivos dos repositórios Xenova/opus-mt-ROMANCE-en
+  // e Xenova/opus-mt-en-ROMANCE no Hugging Face). O mesmo layout é usado no cache e no runtime.
   const FILES = [
     'config.json',
     'generation_config.json',
@@ -19,10 +19,14 @@
     'onnx/decoder_model_merged_quantized.onnx'
   ];
 
+  // Não existem modelos Xenova/opus-mt-pt-en nem opus-mt-en-pt: o português é coberto pelos modelos
+  // multilíngues das línguas românicas (Helsinki-NLP/opus-mt-ROMANCE-en e opus-mt-en-ROMANCE).
+  // O modelo en-ROMANCE escolhe o idioma de saída pelo marcador no início do texto: >>pt_br<<.
   Translator.PAIRS = {
-    'pt-en': { label: 'Português → Inglês', model: 'opus-mt-pt-en', base: 'https://huggingface.co/Xenova/opus-mt-pt-en/resolve/main/', files: FILES },
-    'en-pt': { label: 'Inglês → Português', model: 'opus-mt-en-pt', base: 'https://huggingface.co/Xenova/opus-mt-en-pt/resolve/main/', files: FILES }
+    'pt-en': { label: 'Português → Inglês', model: 'opus-mt-ROMANCE-en', base: 'https://huggingface.co/Xenova/opus-mt-ROMANCE-en/resolve/main/', files: FILES, prefix: '' },
+    'en-pt': { label: 'Inglês → Português', model: 'opus-mt-en-ROMANCE', base: 'https://huggingface.co/Xenova/opus-mt-en-ROMANCE/resolve/main/', files: FILES, prefix: '>>pt_br<< ' }
   };
+
 
   Translator.path = (pair, file) => './models/ai/' + Translator.PAIRS[pair].model + '/' + file;
 
@@ -103,18 +107,41 @@
 
   Translator.VENDOR_SCRIPT = './transformers.min.js';
 
-  /** Carrega o Transformers.js sob demanda (./vendor). */
-  Translator.loadEngine = function (doc) {
-    doc = doc || root.document;
-    if (root.transformers) return Promise.resolve(root.transformers);
-    return new Promise((resolve, reject) => {
-      const s = doc.createElement('script');
-      s.src = Translator.VENDOR_SCRIPT;
-      s.onload = () => (root.transformers ? resolve(root.transformers)
-        : reject(new Error('Motor de tradução carregado, mas indisponível')));
-      s.onerror = () => reject(new Error('O motor de tradução não está instalado neste app (pasta vendor ausente). No computador de geração, execute fetch-vendor.sh e publique a pasta vendor junto com o app.'));
-      doc.head.appendChild(s);
-    });
+  const absUrl = (p) => ((typeof root.location !== 'undefined' && root.location && root.location.href)
+    ? new URL(p, root.location.href).href : p);
+
+  /**
+   * Carrega o Transformers.js. O arquivo é um módulo ES (termina em `export {...}`): um <script>
+   * comum falha com erro de sintaxe, então ele é carregado com import() dinâmico.
+   * `importFn` é injetável para testes.
+   */
+  Translator.loadEngine = async function (importFn) {
+    if (root.transformers) return root.transformers;
+    const imp = typeof importFn === 'function' ? importFn : (u) => import(u);
+    let mod;
+    try {
+      mod = await imp(absUrl(Translator.VENDOR_SCRIPT));
+    } catch (e) {
+      throw new Error('Não foi possível carregar o motor de tradução (' + (e && e.message ? e.message : e) + '). Atualize o app e tente de novo.');
+    }
+    if (!mod || typeof mod.pipeline !== 'function') throw new Error('Motor de tradução carregado, mas indisponível');
+    root.transformers = mod;
+    return mod;
+  };
+
+  /** Aponta o Transformers.js para os arquivos do próprio app: nada é buscado em CDN. */
+  Translator.configure = (T) => {
+    T.env.allowRemoteModels = false;
+    T.env.allowLocalModels = true;
+    T.env.useBrowserCache = false;
+    T.env.localModelPath = absUrl('./models/ai/');
+    const wasm = T.env.backends && T.env.backends.onnx && T.env.backends.onnx.wasm;
+    if (wasm) {
+      wasm.wasmPaths = absUrl('./'); // ort-wasm-simd.wasm publicado junto com o app
+      wasm.numThreads = 1;           // sem isolamento de origem não há threads (SharedArrayBuffer)
+      wasm.proxy = false;
+    }
+    return T;
   };
 
   /** Carrega o pipeline de tradução a partir dos arquivos locais (sem rede). */
@@ -122,10 +149,8 @@
   Translator.pipeline = async (pair, lib) => {
     if (pipelines[pair]) return pipelines[pair];
     const T = lib || root.transformers;
-    if (!T) throw new Error('O motor de tradução não está instalado neste app (pasta vendor ausente). No computador de geração, execute fetch-vendor.sh e publique a pasta vendor junto com o app.');
-    T.env.allowRemoteModels = false;
-    T.env.allowLocalModels = true;
-    T.env.localModelPath = './models/ai/';
+    if (!T) throw new Error('O motor de tradução ainda não foi carregado.');
+    Translator.configure(T);
     pipelines[pair] = await T.pipeline('translation', Translator.PAIRS[pair].model, { quantized: true });
     return pipelines[pair];
   };
@@ -134,9 +159,10 @@
   Translator.translate = async (text, pair, pipe) => {
     if (!Translator.PAIRS[pair]) throw new Error('Par não suportado: ' + pair);
     const parts = Translator.chunk(text);
+    const prefix = Translator.PAIRS[pair].prefix || '';
     const out = [];
     for (const p of parts) {
-      const res = await pipe(p);
+      const res = await pipe(prefix + p);
       const t = Array.isArray(res) ? (res[0] && res[0].translation_text) : (res && res.translation_text);
       out.push(String(t || '').trim());
     }

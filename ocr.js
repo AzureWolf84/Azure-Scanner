@@ -1,6 +1,6 @@
 /* Azure Scanner - OCR offline (Etapa 3).
  * Models: gerencia os idiomas (traineddata) no Cache Storage, com download inicial.
- * Ocr: sessão do motor Tesseract.js (carregado de ./vendor) sobre o núcleo Core.
+ * Ocr: sessão do motor Tesseract.js (arquivos publicados junto com o app) sobre o núcleo Core.
  * Dependências injetáveis (cache, fetch, Tesseract) para permitir testes sem navegador. */
 (function (root) {
   'use strict';
@@ -10,10 +10,11 @@
   const Models = {};
   Models.CACHE_NAME = CACHE_NAME;
 
-  // Idiomas disponíveis. As URLs devem ser verificadas no ambiente de publicação.
+  // Idiomas disponíveis. `local` é o arquivo publicado junto com o app (mesma origem, sem CDN);
+  // `url` é o reserva no jsDelivr (pacote npm @tesseract.js-data, versão 4.0.0_best_int).
   Models.LANGS = {
-    por: { label: 'Português', url: 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/por/4.0.0_best_int/por.traineddata.gz' },
-    eng: { label: 'Inglês', url: 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz' }
+    por: { label: 'Português', local: './lang-por.traineddata.gz', url: 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/por/4.0.0_best_int/por.traineddata.gz' },
+    eng: { label: 'Inglês', local: './lang-eng.traineddata.gz', url: 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz' }
   };
 
   Models.path = (lang) => './models/' + lang + '.traineddata.gz';
@@ -26,15 +27,8 @@
     return (await res.clone().blob()).size;
   };
 
-  /**
-   * Baixa o idioma com progresso e grava no cache.
-   * onProgress(recebido, total) é chamado a cada pedaço (total pode ser 0 se desconhecido).
-   */
-  Models.install = async (cache, lang, fetchFn, onProgress) => {
-    const info = Models.LANGS[lang];
-    if (!info) throw new Error('Idioma não suportado: ' + lang);
-    const res = await fetchFn(info.url);
-    if (!res.ok) throw new Error('Download falhou (HTTP ' + res.status + ')');
+  /** Lê o corpo da resposta acumulando o progresso. */
+  async function readBody(res, onProgress) {
     const total = +res.headers.get('content-length') || 0;
     const chunks = [];
     let received = 0;
@@ -53,7 +47,40 @@
       received = buf.byteLength;
       if (onProgress) onProgress(received, total || received);
     }
-    const blob = new Blob(chunks);
+    return new Blob(chunks);
+  }
+
+  /** O arquivo precisa ser gzip de verdade (magia 1F 8B): evita gravar uma página de erro como idioma. */
+  async function isGzip(blob) {
+    if (blob.size < 2) return false;
+    const head = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
+    return head[0] === 0x1f && head[1] === 0x8b;
+  }
+
+  /**
+   * Baixa o idioma com progresso e grava no cache. Tenta primeiro o arquivo publicado com o app
+   * e, se não estiver lá, o reserva na internet.
+   * onProgress(recebido, total) é chamado a cada pedaço (total pode ser 0 se desconhecido).
+   */
+  Models.install = async (cache, lang, fetchFn, onProgress) => {
+    const info = Models.LANGS[lang];
+    if (!info) throw new Error('Idioma não suportado: ' + lang);
+    const sources = [info.local, info.url].filter(Boolean);
+    let blob = null;
+    let lastErr = null;
+    for (const src of sources) {
+      try {
+        const res = await fetchFn(src);
+        if (!res.ok) { lastErr = new Error('Download falhou (HTTP ' + res.status + ')'); continue; }
+        const b = await readBody(res, onProgress);
+        if (!(await isGzip(b))) { lastErr = new Error('Arquivo de idioma inválido recebido de ' + src); continue; }
+        blob = b;
+        break;
+      } catch (e) {
+        lastErr = e;
+      }
+    }
+    if (!blob) throw lastErr || new Error('Download falhou');
     await cache.put(Models.path(lang), new Response(blob, { headers: { 'Content-Type': 'application/gzip' } }));
     return blob.size;
   };
@@ -73,7 +100,7 @@
       s.src = Ocr.VENDOR_SCRIPT;
       s.onload = () => (root.Tesseract ? resolve(root.Tesseract)
         : reject(new Error('Motor de OCR carregado, mas indisponível')));
-      s.onerror = () => reject(new Error('Motor de OCR não encontrado. Execute fetch-vendor.sh.'));
+      s.onerror = () => reject(new Error('Motor de OCR (tesseract.min.js) não encontrado nesta instalação do app.'));
       doc.head.appendChild(s);
     });
   };

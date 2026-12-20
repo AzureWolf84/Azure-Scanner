@@ -1,4 +1,4 @@
-Azure Scanner - versão 1.40.1 (build 2026-12-19)
+Azure Scanner - versão 1.41.0 (build 2026-12-19)
 Gerado em: 2026-12-19
 Navegador recomendado: Google Chrome (Android) 116 ou superior.
 Publicação: copiar todos os arquivos para a raiz do repositório (GitHub Pages, sem subpastas).

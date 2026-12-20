@@ -90,6 +90,7 @@ const jpeg = new Uint8Array([0xFF, 0xD8, 0xFF, 0xD9]);
 (async () => {
   const cache = fakeCache();
   const bytes = new Uint8Array(5000).fill(7);
+  bytes[0] = 0x1f; bytes[1] = 0x8b; // cabeçalho gzip: o app recusa arquivo que não seja gzip
 
   ok(!(await Models.isInstalled(cache, 'por')), 'idioma começa não instalado');
   ok((await Models.size(cache, 'por')) === 0, 'tamanho zero quando não instalado');
@@ -113,6 +114,26 @@ const jpeg = new Uint8Array([0xFF, 0xD8, 0xFF, 0xD9]);
   let unsupported = false;
   try { await Models.install(cache, 'xyz', fakeFetch(bytes)); } catch (e) { unsupported = true; }
   ok(unsupported, 'idioma não suportado é recusado');
+
+  // origem: arquivo publicado com o app primeiro; internet só como reserva
+  {
+    const asked = [];
+    const byUrl = (map) => async (u) => { asked.push(u); const r = map(u); return new Response(r.body, { status: r.status, headers: { 'content-length': String(r.body.length) } }); };
+    const c2 = fakeCache();
+    await Models.install(c2, 'por', byUrl(() => ({ status: 200, body: bytes })));
+    ok(asked.length === 1 && asked[0] === './lang-por.traineddata.gz', 'usa primeiro o arquivo publicado com o app');
+
+    asked.length = 0;
+    const c3 = fakeCache();
+    const sz = await Models.install(c3, 'eng', byUrl((u) => (u.startsWith('./') ? { status: 404, body: new Uint8Array(3) } : { status: 200, body: bytes })));
+    ok(asked.length === 2 && /jsdelivr/.test(asked[1]) && sz === 5000, 'sem o arquivo local, cai no reserva da internet');
+
+    const c4 = fakeCache();
+    const html = new TextEncoder().encode('<!doctype html><title>404</title>');
+    let bad = false;
+    try { await Models.install(c4, 'por', byUrl(() => ({ status: 200, body: html }))); } catch (e) { bad = /inválido/.test(e.message); }
+    ok(bad && !(await Models.isInstalled(c4, 'por')), 'página HTML no lugar do idioma é recusada e não vai ao cache');
+  }
 
   // ---------- 4. Sessão do motor com Tesseract falso ----------
   const calls = { created: [], recognized: 0, terminated: 0 };
@@ -163,7 +184,7 @@ const jpeg = new Uint8Array([0xFF, 0xD8, 0xFF, 0xD9]);
   let noEngine = null;
   try { await Ocr.loadEngine({ createElement: () => ({}), head: { appendChild: (s) => setTimeout(() => s.onerror && s.onerror(), 0) } }); }
   catch (e) { noEngine = e.message; }
-  ok(noEngine && /fetch-vendor/.test(noEngine), 'motor ausente orienta a executar fetch-vendor.sh');
+  ok(noEngine && /tesseract\.min\.js/.test(noEngine), 'motor ausente informa qual arquivo falta');
 
   console.log(`Testes da Etapa 3: ${passes} aprovados, ${fails} falhas`);
   process.exit(fails ? 1 : 0);

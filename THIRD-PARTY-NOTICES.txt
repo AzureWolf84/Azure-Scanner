@@ -1,0 +1,25 @@
+Azure Scanner - componentes de terceiros publicados junto com o app
+
+Os arquivos abaixo são cópias sem alteração dos pacotes oficiais do npm. Cada componente
+mantém a licença de origem. Nada é enviado a servidores: tudo roda no aparelho.
+
+Tesseract.js 5.1.1 (tesseract.min.js, worker.min.js)
+  Licença Apache-2.0 - https://github.com/naptha/tesseract.js
+
+Tesseract.js-core 5.1.0 (tesseract-core-lstm.wasm.js, tesseract-core-simd-lstm.wasm.js)
+  Licença Apache-2.0 - https://github.com/naptha/tesseract.js-core (motor Tesseract OCR, Apache-2.0)
+
+Dados de idioma do Tesseract, versão 4.0.0_best_int (lang-por.traineddata.gz, lang-eng.traineddata.gz)
+  Pacotes npm @tesseract.js-data/por e @tesseract.js-data/eng 1.0.0 - Apache-2.0
+  Origem: https://github.com/tesseract-ocr/tessdata_best
+
+Transformers.js 2.17.2 (transformers.min.js)
+  Pacote npm @xenova/transformers - Apache-2.0 - https://github.com/xenova/transformers.js
+
+ONNX Runtime Web 1.14.0 (ort.min.js, ort-wasm-simd.wasm)
+  Pacote npm onnxruntime-web - MIT - https://github.com/microsoft/onnxruntime
+
+Modelos de tradução (baixados do Hugging Face quando o usuário toca em "Baixar"; não ficam no repositório)
+  Xenova/opus-mt-ROMANCE-en e Xenova/opus-mt-en-ROMANCE, conversões para ONNX dos modelos
+  Helsinki-NLP/opus-mt-ROMANCE-en e Helsinki-NLP/opus-mt-en-ROMANCE (OPUS-MT, Universidade de Helsinque).
+  Conferir a licença na página de cada modelo antes de redistribuir.

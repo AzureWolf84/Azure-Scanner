@@ -155,6 +155,12 @@
 
   /** Runtime ONNX (onnxruntime-web). Carrega as sessões a partir do cache do app (via service worker). */
   Latex.createOrtRuntime = async (ort, m) => {
+    if (ort.env && ort.env.wasm) {
+      ort.env.wasm.wasmPaths = (typeof root.location !== 'undefined' && root.location && root.location.href)
+        ? new URL('./', root.location.href).href : './'; // ort-wasm-simd.wasm publicado com o app
+      ort.env.wasm.numThreads = 1;
+      ort.env.wasm.proxy = false;
+    }
     const enc = await ort.InferenceSession.create(Latex.path(m.encoder));
     const dec = await ort.InferenceSession.create(Latex.path(m.decoder));
     return {
@@ -183,7 +189,7 @@
       const s = doc.createElement('script');
       s.src = Latex.VENDOR_SCRIPT;
       s.onload = () => (root.ort ? resolve(root.ort) : reject(new Error('Motor ONNX indisponível')));
-      s.onerror = () => reject(new Error('Motor ONNX não encontrado. Execute fetch-vendor.sh.'));
+      s.onerror = () => reject(new Error('Motor ONNX (ort.min.js) não encontrado nesta instalação do app.'));
       doc.head.appendChild(s);
     });
   };

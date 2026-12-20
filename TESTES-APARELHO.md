@@ -39,3 +39,10 @@ Para cada item, anote o aparelho, a versão do app (Configurações) e o resulta
 - [ ] Com o celular em modo avião, o app abre e captura.
 - [ ] Documento de identidade pede senha ou biometria.
 - [ ] Ao trocar de aba, o cofre fica bloqueado.
+
+## OCR e tradução
+- [ ] Início > Reconhecimento de texto > Baixar Português: instala em poucos segundos e mostra "Instalado".
+- [ ] Digitalizar um texto com OCR ligado: o PDF permite selecionar e pesquisar o texto.
+- [ ] Em modo avião, o OCR continua funcionando.
+- [ ] Baixar Tradução Português → Inglês (cerca de 100 MB, de preferência no Wi-Fi) e traduzir um documento.
+- [ ] Baixar Tradução Inglês → Português e conferir que a saída está em português.

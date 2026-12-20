@@ -1886,12 +1886,16 @@
         title.textContent = I18N.t('ocr.formulas');
         const status = document.createElement('div');
         status.className = 'doc-meta';
-        status.textContent = installed ? I18N.t('status.installed') + ' · ' + fmtBytes(size) : I18N.t('status.notInstalled');
+        // sem endereço de modelo publicado, o download não tem para onde ir: o botão não promete o que não entrega
+        const unavailable = !installed && !Latex.BASE;
+        status.textContent = installed ? I18N.t('status.installed') + ' · ' + fmtBytes(size)
+          : (unavailable ? I18N.t('status.unavailable') : I18N.t('status.notInstalled'));
         info.append(title, status);
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = installed ? 'secondary small danger' : 'primary small';
         btn.textContent = installed ? I18N.t('btn.remove') : I18N.t('btn.install');
+        btn.disabled = unavailable;
         btn.addEventListener('click', () => (installed ? removeFormula() : installFormula(btn, status)));
         row.append(info, btn);
         box.appendChild(row);

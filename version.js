@@ -4,9 +4,16 @@
 (function (root) {
   'use strict';
   const APP = {
-    version: '1.40.1',
+    version: '1.41.0',
     build: '2026-12-19',
     changelog: [
+      { version: '1.41.0', items: [
+        'OCR funciona de verdade: os motores (Tesseract, Transformers.js, ONNX) agora vão junto com o app, em vez de depender de uma pasta que não estava publicada.',
+        'Idiomas de OCR (Português e Inglês) instalam a partir do próprio app, sem depender de CDN; a internet só serve de reserva.',
+        'Tradução corrigida: os modelos opus-mt-pt-en e opus-mt-en-pt não existem no Hugging Face. Passa a usar opus-mt-ROMANCE-en (PT→EN) e opus-mt-en-ROMANCE (EN→PT, saída em português do Brasil).',
+        'O motor de tradução é um módulo ES e era carregado como script comum, então nunca iniciava; agora é carregado corretamente, com os arquivos WASM do próprio app.',
+        'Fórmulas em LaTeX: o botão Baixar fica desativado com o aviso "Ainda não disponível nesta versão" enquanto não houver modelo publicado.'
+      ] },
       { version: '1.40.1', items: [
         'Visualizar PDF funciona no celular: o app mostra as páginas em vez de depender do leitor de PDF do navegador. PDF com senha abre no leitor do aparelho.',
         'Digitalização atual reorganizada: miniatura maior, filtro ao lado, ações compactas; Gerar PDF em destaque.',

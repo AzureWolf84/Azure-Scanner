@@ -1,18 +1,24 @@
 #!/usr/bin/env bash
-# Baixa os motores (Tesseract.js, Transformers.js e onnxruntime-web) com versões fixadas, na mesma pasta.
-# Execute uma vez, com conexão. Depois disso o app funciona offline.
+# Recria os arquivos de terceiros publicados junto com o app (ver THIRD-PARTY-NOTICES.txt).
+# Eles já estão no repositório; este script serve para conferir ou atualizar. Usa o npm (não o jsDelivr).
+# Uso: ./fetch-vendor.sh [pasta_de_destino]   (padrão: a pasta do script)
 set -euo pipefail
-TJS_VERSION="5.1.1"      # tesseract.js
-CORE_VERSION="5.1.0"     # tesseract.js-core
-XENOVA_VERSION="2.17.2"  # @xenova/transformers (tradução), versão confirmada pelo cliente
-ORT_VERSION="1.17.0"     # onnxruntime-web (fórmulas)
-BASE="https://cdn.jsdelivr.net/npm"
-
-curl -fsSL -o tesseract.min.js "$BASE/tesseract.js@$TJS_VERSION/dist/tesseract.min.js"
-curl -fsSL -o worker.min.js    "$BASE/tesseract.js@$TJS_VERSION/dist/worker.min.js"
-for f in tesseract-core-simd-lstm.wasm.js tesseract-core-lstm.wasm.js; do
-  curl -fsSL -o "$f" "$BASE/tesseract.js-core@$CORE_VERSION/$f"
+DEST="${1:-$(cd "$(dirname "$0")" && pwd)}"
+TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
+cd "$TMP"
+for p in tesseract.js@5.1.1 tesseract.js-core@5.1.0 @xenova/transformers@2.17.2 onnxruntime-web@1.14.0 \
+         @tesseract.js-data/por@1.0.0 @tesseract.js-data/eng@1.0.0; do
+  npm pack "$p" --silent >/dev/null
 done
-curl -fsSL -o transformers.min.js "$BASE/@xenova/transformers@$XENOVA_VERSION/dist/transformers.min.js"
-curl -fsSL -o ort.min.js "$BASE/onnxruntime-web@$ORT_VERSION/dist/ort.min.js"
-echo "Motores instalados na pasta do app (tesseract.js $TJS_VERSION, core $CORE_VERSION, transformers $XENOVA_VERSION, ort $ORT_VERSION)."
+for f in *.tgz; do d="${f%.tgz}"; mkdir -p "x/$d"; tar -xzf "$f" -C "x/$d"; done
+X="$TMP/x"
+cp "$X/tesseract.js-5.1.1/package/dist/tesseract.min.js"  "$DEST/"
+cp "$X/tesseract.js-5.1.1/package/dist/worker.min.js"     "$DEST/"
+cp "$X/tesseract.js-core-5.1.0/package/tesseract-core-simd-lstm.wasm.js" "$DEST/"
+cp "$X/tesseract.js-core-5.1.0/package/tesseract-core-lstm.wasm.js"      "$DEST/"
+cp "$X/xenova-transformers-2.17.2/package/dist/transformers.min.js"      "$DEST/"
+cp "$X/onnxruntime-web-1.14.0/package/dist/ort.min.js"                   "$DEST/"
+cp "$X/onnxruntime-web-1.14.0/package/dist/ort-wasm-simd.wasm"           "$DEST/"
+cp "$X/tesseract.js-data-por-1.0.0/package/4.0.0_best_int/por.traineddata.gz" "$DEST/lang-por.traineddata.gz"
+cp "$X/tesseract.js-data-eng-1.0.0/package/4.0.0_best_int/eng.traineddata.gz" "$DEST/lang-eng.traineddata.gz"
+echo "Arquivos de terceiros gravados em $DEST"
