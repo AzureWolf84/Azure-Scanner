@@ -69,6 +69,70 @@
     return Backup.sha256Sync(data);
   };
 
+  // ---------------------------------------------------------------- criptografia do backup (AES-256-GCM + PBKDF2)
+
+  Backup.MAGIC = [0x41, 0x5a, 0x42, 0x32]; // "AZB2"
+  Backup.PBKDF2_ITER = 600000;             // recomendação OWASP 2023 para PBKDF2-HMAC-SHA256
+  Backup.MIN_PASSWORD = 8;
+
+  function getSubtle() {
+    let subtle = root.crypto && root.crypto.subtle;
+    if (!subtle && typeof require === 'function') { try { subtle = require('crypto').webcrypto.subtle; } catch (e) { /* sem WebCrypto */ } }
+    if (!subtle) throw new Error('Criptografia indisponível neste contexto (abra o app por https ou como app instalado).');
+    return subtle;
+  }
+  function randomBytes(n) {
+    const out = new Uint8Array(n);
+    if (root.crypto && root.crypto.getRandomValues) root.crypto.getRandomValues(out);
+    else out.set(require('crypto').randomBytes(n));
+    return out;
+  }
+  async function deriveKey(password, salt, iter) {
+    const subtle = getSubtle();
+    const base = await subtle.importKey('raw', new TextEncoder().encode(String(password).normalize('NFKC')), 'PBKDF2', false, ['deriveKey']);
+    return subtle.deriveKey({ name: 'PBKDF2', salt, iterations: iter, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  }
+
+  /** Formato: "AZB2" | iterações (4, big-endian) | sal (16) | IV (12) | texto cifrado + etiqueta GCM. Cabeçalho autenticado como dado adicional. */
+  Backup.encrypt = async (data, password, opts) => {
+    if (typeof password !== 'string' || password.length < Backup.MIN_PASSWORD) throw new Error('A senha do backup precisa ter pelo menos ' + Backup.MIN_PASSWORD + ' caracteres.');
+    const iter = (opts && opts.iterations) || Backup.PBKDF2_ITER;
+    const salt = randomBytes(16), iv = randomBytes(12);
+    const head = new Uint8Array(4 + 4 + 16 + 12);
+    head.set(Backup.MAGIC, 0);
+    new DataView(head.buffer).setUint32(4, iter, false);
+    head.set(salt, 8); head.set(iv, 24);
+    const key = await deriveKey(password, salt, iter);
+    const ct = new Uint8Array(await getSubtle().encrypt({ name: 'AES-GCM', iv, additionalData: head.subarray(0, 24) }, key, data));
+    const out = new Uint8Array(head.length + ct.length);
+    out.set(head, 0); out.set(ct, head.length);
+    return out;
+  };
+
+  Backup.isEncrypted = (bytes) => bytes.length > 44 && Backup.MAGIC.every((v, i) => bytes[i] === v);
+
+  Backup.decrypt = async (bytes, password) => {
+    if (!Backup.isEncrypted(bytes)) throw new Error('Arquivo não é um backup cifrado do Azure Scanner.');
+    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+    const iter = dv.getUint32(4, false);
+    if (iter < 1000 || iter > 5000000) throw new Error('Backup cifrado com parâmetros inválidos.');
+    const salt = bytes.slice(8, 24), iv = bytes.slice(24, 36);
+    const key = await deriveKey(password, salt, iter);
+    try {
+      return new Uint8Array(await getSubtle().decrypt({ name: 'AES-GCM', iv, additionalData: bytes.slice(0, 24) }, key, bytes.subarray(36)));
+    } catch (e) {
+      throw new Error('Senha incorreta ou backup corrompido.');
+    }
+  };
+
+  /** PDF protegido por senha (AES-256 do app): o dicionário /Encrypt fica no trailer, no fim do arquivo. */
+  Backup.isEncryptedPdf = (bytes) => {
+    const tail = bytes.subarray(Math.max(0, bytes.length - 4096));
+    let s = '';
+    for (let i = 0; i < tail.length; i++) s += String.fromCharCode(tail[i]);
+    return s.indexOf('/Encrypt') >= 0;
+  };
+
   // ---------------------------------------------------------------- ZIP (leitura)
 
   const crcTable = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
@@ -144,6 +208,7 @@
       const readable = prefix + ' - ' + safeName(d.name) + '.pdf';
       const pdf = await toBytes(d.pdf);
       if (!pdf) continue; // sem PDF não há o que salvar
+      const guarded = Backup.isEncryptedPdf(pdf) && !opts.encrypted; // documento com senha em backup sem senha: só o PDF cifrado sai
       files.push({ name: readable, data: pdf });
       legacy.push({ tipo: 'documento', arquivo: readable, nome: d.name, criado: new Date(d.createdAt).toISOString(),
         paginas: d.pageCount, pasta: d.folder || '', etiquetas: d.tags || [] });
@@ -155,14 +220,15 @@
       };
       const e = {
         id: d.id, name: d.name, createdAt: d.createdAt, pageCount: d.pageCount, folder: d.folder || '',
-        tags: Array.isArray(d.tags) ? d.tags : [], ocrText: d.ocrText || '', ocrLang: d.ocrLang || '',
+        tags: Array.isArray(d.tags) ? d.tags : [], ocrText: guarded ? '' : (d.ocrText || ''), ocrLang: guarded ? '' : (d.ocrLang || ''),
         pdf: await ref('documento.pdf', pdf), images: []
       };
-      if (d.nfe) e.nfe = d.nfe;
-      if (Array.isArray(d.codes) && d.codes.length) e.codes = d.codes;
-      const th = await toBytes(d.thumb);
+      if (guarded) e.protected = true;
+      if (d.nfe && !guarded) e.nfe = d.nfe;
+      if (Array.isArray(d.codes) && d.codes.length && !guarded) e.codes = d.codes;
+      const th = guarded ? null : await toBytes(d.thumb);
       if (th) e.thumb = await ref('miniatura.jpg', th);
-      const imgs = Array.isArray(d.images) ? d.images : [];
+      const imgs = guarded ? [] : (Array.isArray(d.images) ? d.images : []);
       for (let i = 0; i < imgs.length; i++) {
         const b = await toBytes(imgs[i]);
         if (b) e.images.push(await ref('pagina-' + String(i + 1).padStart(3, '0') + '.jpg', b));
@@ -171,7 +237,7 @@
     }
     const manifest = {
       format: Backup.FORMAT, app: 'Azure Scanner', appVersion: opts.appVersion || '',
-      createdAt: new Date(opts.now || Date.now()).toISOString(), count: entries.length, docs: entries
+      createdAt: new Date(opts.now || Date.now()).toISOString(), encrypted: !!opts.encrypted, count: entries.length, docs: entries
     };
     files.push({ name: 'dados.json', data: enc.encode(JSON.stringify(legacy, null, 2)) });
     files.push({ name: Backup.DIR + Backup.MANIFEST, data: enc.encode(JSON.stringify(manifest, null, 2)) });
@@ -187,7 +253,11 @@
    * existingIds: ids já presentes no aparelho (nunca são sobrescritos).
    * Retorna { docs: [registro pronto], skipped: [{name, reason}], existing, total, legacy }.
    */
-  Backup.plan = async (zipBytes, existingIds) => {
+  Backup.plan = async (zipBytes, existingIds, password) => {
+    if (Backup.isEncrypted(zipBytes)) {
+      if (!password) { const err = new Error('Este backup é protegido por senha.'); err.needsPassword = true; throw err; }
+      zipBytes = await Backup.decrypt(zipBytes, password);
+    }
     const have = new Set(existingIds || []);
     const files = await Backup.readZip(zipBytes);
     const mdata = files.get(Backup.DIR + Backup.MANIFEST);

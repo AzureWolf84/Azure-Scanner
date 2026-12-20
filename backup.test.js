@@ -134,6 +134,61 @@ const mkDoc = (id, name, extra) => ({ id, name, createdAt: 1700000000000, pageCo
     ok(Backup.shouldRemind({ docCount: 3, now, lastBackupAt: new Date(now - 30 * D).toISOString(), lastRemindAt: new Date(now - 4 * D).toISOString() }), 'passado o adiamento, lembra de novo');
   }
 
+
+  // ---- 2.2: criptografia do backup e documentos protegidos
+  {
+    const ITER = { iterations: 2000 };
+    const plain = enc.encode('conteúdo secreto '.repeat(500));
+    const ct = await Backup.encrypt(plain, 'senha-forte-123', ITER);
+    ok(Backup.isEncrypted(ct) && !Backup.isEncrypted(plain), 'cabeçalho AZB2 identifica o arquivo cifrado');
+    ok(!Buffer.from(ct).includes(Buffer.from('secreto')), 'texto claro não aparece no arquivo cifrado');
+    ok(Buffer.from(await Backup.decrypt(ct, 'senha-forte-123')).equals(Buffer.from(plain)), 'ida e volta com a senha certa');
+    let e1 = ''; try { await Backup.decrypt(ct, 'senha-errada-1'); } catch (e) { e1 = e.message; }
+    ok(/Senha incorreta/.test(e1), 'senha errada é recusada: ' + e1);
+    const flipped = Uint8Array.from(ct); flipped[ct.length - 5] ^= 1;
+    let e2 = ''; try { await Backup.decrypt(flipped, 'senha-forte-123'); } catch (e) { e2 = e.message; }
+    ok(/Senha incorreta|corrompido/.test(e2), 'byte alterado no conteúdo é detectado');
+    const hdr = Uint8Array.from(ct); hdr[10] ^= 1;
+    let e3 = ''; try { await Backup.decrypt(hdr, 'senha-forte-123'); } catch (e) { e3 = e.message; }
+    ok(e3.length > 0, 'cabeçalho adulterado (sal) é detectado');
+    const hdr2 = Uint8Array.from(ct); hdr2[7] ^= 0x10;
+    let e4 = ''; try { await Backup.decrypt(hdr2, 'senha-forte-123'); } catch (e) { e4 = e.message; }
+    ok(e4.length > 0, 'iterações adulteradas são detectadas');
+    let e5 = ''; try { await Backup.encrypt(plain, 'curta'); } catch (e) { e5 = e.message; }
+    ok(/pelo menos 8/.test(e5), 'senha curta é recusada');
+    const ct2 = await Backup.encrypt(plain, 'senha-forte-123', ITER);
+    ok(!Buffer.from(ct).equals(Buffer.from(ct2)), 'sal e IV aleatórios: duas cifragens diferem');
+
+    // documento com PDF protegido
+    const encPdf = enc.encode('%PDF-1.7\n1 0 obj<<>>endobj\ntrailer<</Root 1 0 R/Encrypt 5 0 R>>\n%%EOF');
+    const secret = { id: 's1', name: 'Segredo', createdAt: 1700000000000, pageCount: 1, folder: '', tags: [], ocrText: 'CPF 123.456.789-09',
+      pdf: new Blob([encPdf], { type: 'application/pdf' }), thumb: new Blob([jpg(9)]), images: [jpg(1)], nfe: { key: '1'.repeat(44) }, codes: [{ format: 'qr_code', text: 'x' }] };
+    ok(Backup.isEncryptedPdf(encPdf) && !Backup.isEncryptedPdf(pdfBytes('x')), 'detecta PDF protegido pelo /Encrypt do trailer');
+    const open = await Backup.build([secret, mkDoc('n1', 'Normal')], {});
+    const allNames = open.files.map((f) => f.name).join('|');
+    ok(!allNames.includes('azure-backup/s1/pagina') && !allNames.includes('azure-backup/s1/miniatura'), 'backup sem senha NÃO exporta páginas nem miniatura do documento protegido');
+    const me = open.manifest.docs.find((d) => d.id === 's1');
+    ok(me.protected === true && me.ocrText === '' && !me.nfe && !me.codes && me.images.length === 0, 'nem texto do OCR, chave ou códigos do documento protegido saem em claro');
+    ok(open.manifest.docs.find((d) => d.id === 'n1').images.length === 2, 'documento comum segue com páginas');
+    const jsonStr = new TextDecoder().decode(open.files.find((f) => f.name === 'azure-backup/manifesto.json').data) + new TextDecoder().decode(open.files.find((f) => f.name === 'dados.json').data);
+    ok(!jsonStr.includes('123.456.789-09'), 'texto sigiloso não vaza nos JSONs');
+    const full = await Backup.build([secret], { encrypted: true });
+    ok(full.manifest.docs[0].images.length === 1 && full.manifest.docs[0].ocrText.includes('CPF') && full.manifest.encrypted === true, 'backup cifrado leva tudo');
+
+    // restauração do arquivo cifrado
+    const blob = await Backup.encrypt(Core.buildZip(full.files), 'senha-forte-123', ITER);
+    let needs = false; try { await Backup.plan(blob, []); } catch (e) { needs = !!e.needsPassword; }
+    ok(needs, 'sem senha pede a senha');
+    let wrong = ''; try { await Backup.plan(blob, [], 'senha-errada-1'); } catch (e) { wrong = e.message; }
+    ok(/Senha incorreta/.test(wrong), 'senha errada na restauração');
+    const rp = await Backup.plan(blob, [], 'senha-forte-123');
+    ok(rp.docs.length === 1 && rp.docs[0].images.length === 1 && rp.docs[0].ocrText.includes('CPF'), 'restaura backup cifrado completo');
+    // restauração do backup aberto com documento protegido: restaura só o PDF cifrado
+    const rq = await Backup.plan(Core.buildZip(open.files), []);
+    const rs = rq.docs.find((d) => d.id === 's1');
+    ok(rs && rs.images.length === 0 && !rs.thumb && rs.ocrText === '', 'restauração de protegido sem senha traz só o PDF cifrado');
+  }
+
   console.log(`Testes do backup: ${passes} aprovados, ${fails} falhas`);
   process.exit(fails ? 1 : 0);
 })().catch((e) => { console.log('ERRO INESPERADO:', e); process.exit(1); });

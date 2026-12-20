@@ -2769,23 +2769,65 @@
     if (localStorage.getItem('azure-scanner.tourSeen') !== '1') setTimeout(openTour, 300);
   }
 
+  /** Pede a senha do backup. mode 'export': retorna string (senha), '' (sem senha) ou null (cancelou). mode 'restore': string ou null. */
+  function askBackupPassword(mode, errorText) {
+    return new Promise((resolve) => {
+      const dlg = $('#backupDialog');
+      const exp = mode === 'export';
+      $('#bkHint').textContent = I18N.t(exp ? 'backup.hintExport' : 'backup.hintRestore');
+      $('#bkPass').value = '';
+      $('#bkPass2').value = '';
+      $('#bkPass2Wrap').hidden = !exp;
+      $('#bkNoPass').hidden = !exp;
+      $('#bkError').textContent = errorText || '';
+      dlg.hidden = false;
+      $('#bkPass').focus();
+      const done = (v) => { dlg.hidden = true; $('#bkPass').value = ''; $('#bkPass2').value = ''; off(); resolve(v); };
+      const onOk = () => {
+        const p = $('#bkPass').value;
+        if (p.length < Backup.MIN_PASSWORD && exp) { $('#bkError').textContent = I18N.t('backup.pwShort'); return; }
+        if (!p) { $('#bkError').textContent = I18N.t('backup.pwShort'); return; }
+        if (exp && p !== $('#bkPass2').value) { $('#bkError').textContent = I18N.t('backup.pwMismatch'); return; }
+        done(p);
+      };
+      const onNo = () => done('');
+      const onCancel = () => done(null);
+      const off = () => { $('#bkOk').removeEventListener('click', onOk); $('#bkNoPass').removeEventListener('click', onNo); $('#bkCancel').removeEventListener('click', onCancel); };
+      $('#bkOk').addEventListener('click', onOk);
+      $('#bkNoPass').addEventListener('click', onNo);
+      $('#bkCancel').addEventListener('click', onCancel);
+    });
+  }
+
   async function exportData() {
     const docs = (await listDocs()).filter((d) => !d.deletedAt);
     if (!docs.length) { toast(I18N.t('settings.noData')); return; }
+    const password = await askBackupPassword('export');
+    if (password === null) return;
     toast(I18N.t('backup.working'));
     try {
-    const built = await Backup.build(docs, { appVersion: (self.AZURE_SCANNER_VERSION || {}).version || '' });
-    const zip = Core.buildZip(built.files);
-    const url = URL.createObjectURL(new Blob([zip], { type: 'application/zip' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'azure-scanner-dados.zip';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-    await setConfig('lastBackupAt', new Date().toISOString());
-    toast(I18N.t('settings.exported'));
+      const built = await Backup.build(docs, { appVersion: (self.AZURE_SCANNER_VERSION || {}).version || '', encrypted: !!password });
+      let bytes = Core.buildZip(built.files), name = 'azure-scanner-dados.zip', type = 'application/zip';
+      if (password) {
+        toast(I18N.t('backup.encrypting'));
+        bytes = await Backup.encrypt(bytes, password);
+        name = 'azure-scanner-backup.azb';
+        type = 'application/octet-stream';
+      } else if (docs.some((d) => d.pdf && d.pdf.size)) {
+        // avisa quando há documentos com senha: nesse backup só o PDF cifrado sai
+        const prot = await Promise.all(docs.map(async (d) => d.pdf && Backup.isEncryptedPdf(new Uint8Array(await d.pdf.arrayBuffer()))));
+        if (prot.some(Boolean)) alert(I18N.t('backup.protectedNotice', { n: prot.filter(Boolean).length }));
+      }
+      const url = URL.createObjectURL(new Blob([bytes], { type }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      await setConfig('lastBackupAt', new Date().toISOString());
+      toast(I18N.t('settings.exported'));
     } catch (e) { alert(I18N.t('backup.fail', { msg: e.message || String(e) })); }
   }
 
@@ -2811,7 +2853,16 @@
       toast(I18N.t('backup.verifying'));
       const bytes = new Uint8Array(await file.arrayBuffer());
       const existing = (await listDocs()).map((d) => d.id);
-      const plan = await Backup.plan(bytes, existing);
+      let plan;
+      let pw = '', errText = '';
+      for (;;) {
+        try { plan = await Backup.plan(bytes, existing, pw); break; } catch (e) {
+          if (!e.needsPassword && !/Senha incorreta/.test(e.message)) throw e;
+          pw = await askBackupPassword('restore', e.needsPassword ? '' : e.message);
+          if (pw === null) return;
+          toast(I18N.t('backup.verifying'));
+        }
+      }
       if (!plan.docs.length) {
         alert(I18N.t('backup.nothing', { existing: plan.existing, skipped: plan.skipped.length }));
         return;

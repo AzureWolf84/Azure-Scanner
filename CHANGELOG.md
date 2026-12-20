@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## 1.48.0
+- Correção de segurança: o backup sem senha deixou de exportar páginas, miniatura, texto do OCR e códigos de documentos protegidos por senha; nesses casos só o PDF cifrado sai, e o app avisa.
+- Backup cifrado: ao exportar, defina uma senha (mín. 8 caracteres) e o arquivo inteiro vira um .azb cifrado com AES-256-GCM (chave derivada por PBKDF2-SHA256, 600 mil iterações). Dentro dele vai tudo, inclusive os documentos protegidos.
+- Restaurar abre .azb e .zip; para .azb pede a senha e recusa senha errada ou arquivo alterado. Sem a senha não há recuperação.
+
 ## 1.47.0
 - Perfis de digitalização: em Configurações, crie perfis com modelo de nome (ex.: NF_{data}_{seq}), pasta, qualidade do PDF e modo de salvamento (um PDF ou um por página).
 - Campos do nome: {data}, {hora}, {aaaa}, {mm}, {dd} e {seq} (contador de 3 dígitos por perfil). O contador só avança quando o documento é salvo com o nome sugerido, então editar o nome à mão não gasta número.

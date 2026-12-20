@@ -112,7 +112,7 @@
       <div class="actions">
         <button id="btnExport" class="secondary" type="button" data-i18n="settings.export">Exportar meus dados (ZIP)</button>
         <button id="btnRestore" class="secondary" type="button" data-i18n="backup.restore">Restaurar backup (ZIP)</button>
-        <input id="fileRestore" type="file" accept=".zip,application/zip" hidden>
+        <input id="fileRestore" type="file" accept=".zip,.azb,application/octet-stream" hidden>
         <button id="btnWipe" class="secondary danger" type="button" data-i18n="settings.wipe">Apagar todos os meus dados</button>
       </div>
       <h2 data-i18n="settings.storage">Armazenamento</h2>
@@ -266,6 +266,20 @@
       <div class="actions">
         <button id="annotDone" class="primary" type="button" data-i18n="annot.done">Concluir</button>
         <button id="annotCancel" class="ghost" type="button" data-i18n="btn.cancel">Cancelar</button>
+      </div>
+    </div>
+  </div>
+  <div id="backupDialog" class="dialog" hidden role="dialog" aria-modal="true" aria-labelledby="bkTitle">
+    <div class="dialog-card">
+      <h2 id="bkTitle" data-i18n="backup.pwTitle">Senha do backup</h2>
+      <p id="bkHint" class="hint"></p>
+      <label class="field"><span data-i18n="backup.pw">Senha (mínimo 8 caracteres)</span><input id="bkPass" type="password" maxlength="128" autocomplete="new-password"></label>
+      <label id="bkPass2Wrap" class="field"><span data-i18n="backup.pw2">Repita a senha</span><input id="bkPass2" type="password" maxlength="128" autocomplete="new-password"></label>
+      <p id="bkError" class="hint" role="alert"></p>
+      <div class="actions">
+        <button id="bkOk" class="primary" type="button" data-i18n="backup.pwOk">Continuar</button>
+        <button id="bkNoPass" class="secondary" type="button" data-i18n="backup.noPw">Exportar sem senha</button>
+        <button id="bkCancel" class="ghost" type="button" data-i18n="btn.cancel">Cancelar</button>
       </div>
     </div>
   </div>
