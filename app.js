@@ -325,18 +325,56 @@
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
 
-  let viewerUrl = null;
-  function openViewer(d) {
-    if (viewerUrl) URL.revokeObjectURL(viewerUrl);
-    viewerUrl = URL.createObjectURL(d.pdf);
+  /**
+   * Visualizador interno: mostra as páginas (os JPEGs do próprio PDF) em rolagem vertical.
+   * Não usa iframe porque o Chrome do Android não exibe PDF dentro da página (mostra só "Abrir").
+   * PDF com senha não pode ser lido sem a senha: oferece abrir no leitor do aparelho.
+   */
+  let viewerUrls = [];
+  let viewerDoc = null;
+  async function openViewer(d) {
+    closeViewerUrls();
+    viewerDoc = d;
     $('#viewerTitle').textContent = d.name;
-    $('#viewerFrame').src = viewerUrl;
+    const box = $('#viewerPages');
+    box.textContent = '';
+    box.hidden = false;
+    $('#viewerFallback').hidden = true;
+    $('#btnViewerShare').hidden = !navigator.canShare;
     $('#viewerDialog').hidden = false;
+    let pages = null;
+    try { pages = Core.extractPdfJpegs(new Uint8Array(await d.pdf.arrayBuffer())); } catch (e) { pages = null; }
+    if (viewerDoc !== d) return;
+    if (!pages) { box.hidden = true; $('#viewerFallback').hidden = false; return; }
+    pages.forEach((p, i) => {
+      const fig = document.createElement('figure');
+      fig.className = 'viewer-page';
+      const img = document.createElement('img');
+      const url = URL.createObjectURL(new Blob([p.jpeg], { type: 'image/jpeg' }));
+      viewerUrls.push(url);
+      img.src = url;
+      img.width = p.w;
+      img.height = p.h;
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      img.alt = I18N.t('viewer.page', { n: i + 1, t: pages.length });
+      const cap = document.createElement('figcaption');
+      cap.textContent = I18N.t('viewer.page', { n: i + 1, t: pages.length });
+      fig.appendChild(img);
+      fig.appendChild(cap);
+      box.appendChild(fig);
+    });
+    box.scrollTop = 0;
+  }
+  function closeViewerUrls() {
+    viewerUrls.forEach((u) => URL.revokeObjectURL(u));
+    viewerUrls = [];
   }
   function closeViewer() {
     $('#viewerDialog').hidden = true;
-    $('#viewerFrame').src = 'about:blank';
-    if (viewerUrl) { URL.revokeObjectURL(viewerUrl); viewerUrl = null; }
+    $('#viewerPages').textContent = '';
+    closeViewerUrls();
+    viewerDoc = null;
   }
 
   /* ---------- Tela de abertura e tour da primeira vez ---------- */
@@ -1378,7 +1416,7 @@
 
       const handle = document.createElement('span');
       handle.className = 'drag-handle';
-      handle.textContent = '⋮⋮';
+      handle.innerHTML = '<svg viewBox="0 0 12 20" width="12" height="20" aria-hidden="true" fill="currentColor"><circle cx="3" cy="4" r="1.8"/><circle cx="9" cy="4" r="1.8"/><circle cx="3" cy="10" r="1.8"/><circle cx="9" cy="10" r="1.8"/><circle cx="3" cy="16" r="1.8"/><circle cx="9" cy="16" r="1.8"/></svg>';
       handle.setAttribute('role', 'button');
       handle.setAttribute('tabindex', '0');
       handle.setAttribute('aria-label', I18N.t('page.drag'));
@@ -1411,23 +1449,26 @@
       rs.setAttribute('aria-pressed', String(!!p.restore));
       rs.addEventListener('click', () => { p.restore = !p.restore; p.rendered = null; renderTray(); });
 
-      controls.append(sel, sh, rs, up, down, del);
-      body.append(title, controls);
       const annBtn = document.createElement('button');
       annBtn.type = 'button';
       annBtn.className = 'secondary small';
       annBtn.textContent = I18N.t('page.annotate');
       annBtn.addEventListener('click', () => openAnnotate(p));
-      body.appendChild(annBtn);
+      // cabeçalho do item (título + filtro) ao lado da miniatura; ações numa linha própria, na largura toda
+      body.className = 'page-head';
+      body.append(title, sel);
+      controls.append(annBtn, sh, rs, up, down);
       if (i < state.session.length - 1) {
         const mergeBtn = document.createElement('button');
         mergeBtn.type = 'button';
         mergeBtn.className = 'secondary small';
         mergeBtn.textContent = I18N.t('page.merge');
         mergeBtn.addEventListener('click', () => mergeWithNext(i));
-        body.appendChild(mergeBtn);
+        controls.appendChild(mergeBtn);
       }
-      li.append(handle, img, body);
+      controls.appendChild(del);
+      img.className = 'page-thumb';
+      li.append(handle, img, body, controls);
       list.appendChild(li);
     });
     const n = state.session.length;
@@ -2197,6 +2238,8 @@
     $('#sharpenSelect').addEventListener('change', (e) => localStorage.setItem('azure-scanner.sharpen', e.target.value));
     $('#shutterToggle').addEventListener('change', (e) => localStorage.setItem('azure-scanner.shutterSound', e.target.checked ? 'on' : 'off'));
     $('#btnViewerClose').addEventListener('click', closeViewer);
+    $('#btnViewerShare').addEventListener('click', () => { if (viewerDoc) shareDocument(viewerDoc); });
+    $('#btnViewerOpenExt').addEventListener('click', () => { if (viewerDoc) downloadDocument(viewerDoc); });
     $('#btnTourNext').addEventListener('click', tourNext);
     $('#btnTourPrev').addEventListener('click', tourPrev);
     $('#btnUndo').addEventListener('click', undoPage);

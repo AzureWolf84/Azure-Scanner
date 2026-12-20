@@ -255,6 +255,31 @@
   };
 
   /**
+   * Extrai as páginas de um PDF gerado por este app: cada página é um JPEG (DCTDecode)
+   * desenhado na página inteira, na ordem dos objetos. Devolve [{w, h, jpeg}] ou null
+   * se o PDF não seguir esse formato ou estiver criptografado (o JPEG não começa com FF D8).
+   * Serve para o visualizador interno: o Chrome do Android não exibe PDF dentro da página.
+   */
+  Core.extractPdfJpegs = function (bytes) {
+    const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    let txt = '';
+    for (let i = 0; i < u8.length; i += 65536) txt += String.fromCharCode.apply(null, u8.subarray(i, Math.min(u8.length, i + 65536)));
+    if (txt.indexOf('/Encrypt') >= 0) return null;
+    const out = [];
+    const re = /<<[^>]*?\/Subtype \/Image[^>]*?\/Width (\d+) \/Height (\d+)[^>]*?\/Filter \/DCTDecode[^>]*?\/Length (\d+) >>\nstream\n/g;
+    let m;
+    while ((m = re.exec(txt))) {
+      const start = m.index + m[0].length, len = +m[3];
+      if (start + len > u8.length) return null;
+      const jpeg = u8.subarray(start, start + len);
+      if (jpeg[0] !== 0xFF || jpeg[1] !== 0xD8) return null;
+      out.push({ w: +m[1], h: +m[2], jpeg });
+      re.lastIndex = start + len;
+    }
+    return out.length ? out : null;
+  };
+
+  /**
    * Fase 2 do PDF: escreve os objetos, a tabela xref e o trailer.
    * opts (opcional): {id: hexString, encryptNum: número do dicionário /Encrypt}.
    */
@@ -927,7 +952,10 @@
       mags.push(mag[j]);
     }
     const sortedM = Float32Array.from(mags).sort();
-    const thr = Math.max(40, sortedM[Math.floor(sortedM.length * 0.9)]);
+    // corte da borda: os 10% mais fortes, mas nunca acima de 45% do pico (p99). Em página densa
+    // (texto, tabela) as bordas do texto passam de 10% da imagem e são mais fortes que a borda
+    // da folha; sem o teto, a borda da folha ficava abaixo do corte e a folha não era detectada.
+    const thr = Math.max(40, Math.min(sortedM[Math.floor(sortedM.length * 0.9)], 0.45 * sortedM[Math.floor(sortedM.length * 0.99)]));
     const ex = [], ey = [];
     const edgeMask = new Uint8Array(sw * sh);
     for (let y = 1; y < sh - 1; y++) for (let x = 1; x < sw - 1; x++) {

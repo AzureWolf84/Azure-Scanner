@@ -4,9 +4,14 @@
 (function (root) {
   'use strict';
   const APP = {
-    version: '1.40.0',
+    version: '1.40.1',
     build: '2026-12-19',
     changelog: [
+      { version: '1.40.1', items: [
+        'Visualizar PDF funciona no celular: o app mostra as páginas em vez de depender do leitor de PDF do navegador. PDF com senha abre no leitor do aparelho.',
+        'Digitalização atual reorganizada: miniatura maior, filtro ao lado, ações compactas; Gerar PDF em destaque.',
+        'Detecção da folha em páginas com muito texto ou tabelas, que antes ficavam sem recorte.'
+      ] },
       { version: '1.40.0', items: [
         'Cartão "Instale o Azure Scanner" na tela inicial, com botão Instalar; no iPhone mostra o passo a passo do Safari.',
         'O cartão some quando o app já está instalado; "Agora não" esconde por 14 dias.'

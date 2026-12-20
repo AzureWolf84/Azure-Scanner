@@ -328,9 +328,16 @@
   <div id="viewerDialog" class="viewer" hidden role="dialog" aria-modal="true" aria-labelledby="viewerTitle">
     <div class="viewer-bar">
       <strong id="viewerTitle"></strong>
-      <button id="btnViewerClose" class="ghost" type="button" data-i18n="btn.close">Fechar</button>
+      <div class="viewer-actions">
+        <button id="btnViewerShare" class="secondary small" type="button" data-i18n="viewer.share">Compartilhar</button>
+        <button id="btnViewerClose" class="primary small" type="button" data-i18n="btn.close">Fechar</button>
+      </div>
     </div>
-    <iframe id="viewerFrame" title="Documento" src="about:blank"></iframe>
+    <div id="viewerPages" class="viewer-pages" tabindex="0"></div>
+    <div id="viewerFallback" class="viewer-fallback" hidden>
+      <p data-i18n="viewer.locked">Este PDF está protegido por senha. Abra no leitor de PDF do aparelho.</p>
+      <button id="btnViewerOpenExt" class="primary" type="button" data-i18n="viewer.openExt">Abrir no leitor de PDF</button>
+    </div>
   </div>
 
   <div id="magnifier" class="magnifier" hidden aria-hidden="true"><canvas id="magCanvas" width="240" height="240"></canvas></div>

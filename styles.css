@@ -723,3 +723,61 @@ header.topbar .settings-btn svg { width: 22px; height: 22px; }
   .install-card .install-btn { grid-column: 1 / -1; width: 100%; margin-top: 2px; }
   .install-text { padding-right: 24px; }
 }
+
+/* =====================================================================
+   DIGITALIZAÇÃO ATUAL: item da página em duas linhas
+   linha 1: puxador | miniatura | título + filtro
+   linha 2: ações compactas na largura toda
+   ===================================================================== */
+.pages li {
+  display: grid !important;
+  grid-template-columns: 30px 88px minmax(0, 1fr) !important;
+  grid-template-areas: "handle thumb head" "acts acts acts" !important;
+  gap: 10px 12px !important; align-items: center !important; padding: 12px !important;
+}
+.pages li > .drag-handle { grid-area: handle; min-width: 30px; min-height: 44px; font-size: 20px; color: rgba(255,255,255,.75); justify-self: center; }
+.pages li > .page-thumb {
+  grid-area: thumb; width: 88px !important; height: 118px !important; object-fit: cover; border-radius: 10px !important;
+  border: 1.5px solid rgba(255,255,255,.55); box-shadow: 0 4px 12px rgba(0, 6, 30, .45); background: #fff;
+}
+.pages li > .page-head { grid-area: head; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.pages .page-head .page-title { margin: 0 !important; font-size: 1.05rem; }
+.pages .page-head select { width: 100%; min-height: 42px !important; font-size: .92rem; padding: 6px 10px !important; }
+.pages li > .page-controls {
+  grid-area: acts; display: flex; flex-wrap: wrap; gap: 8px !important;
+  padding-top: 10px; border-top: 1px solid rgba(120, 170, 255, .28);
+}
+.pages .page-controls .small {
+  min-height: 38px !important; padding: 6px 14px !important; font-size: .86rem !important; flex: 0 0 auto;
+}
+.pages .page-controls .small:disabled { opacity: .45; }
+.pages .page-controls .danger { margin-left: auto; }
+.pages li.dragging { outline: 2px dashed rgba(255,255,255,.8); }
+
+/* botões do rodapé: Gerar PDF em destaque; Adicionar e Desfazer lado a lado; Descartar discreto */
+#tray > .actions {
+  display: grid !important; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px;
+}
+#tray > .actions #btnGenerate { order: -1; grid-column: 1 / -1; min-height: 54px; font-size: 1.08rem; }
+#tray > .actions #btnAddPage, #tray > .actions #btnUndo { min-height: 48px; padding: 8px 10px !important; font-size: .95rem; }
+#tray > .actions #btnDiscard { grid-column: 1 / -1; min-height: 40px; font-size: .92rem; opacity: .9; }
+
+/* visualizador interno de PDF: páginas em rolagem, com zoom por pinça */
+.viewer-bar { gap: 10px; }
+.viewer-actions { display: flex; gap: 8px; flex: none; }
+.viewer-actions .small { min-height: 40px; padding: 6px 14px !important; font-size: .9rem; }
+.viewer-pages {
+  flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y pinch-zoom;
+  padding: 14px 12px 28px; display: flex; flex-direction: column; align-items: center; gap: 16px;
+  background: radial-gradient(ellipse at top, #0b2a72 0%, #031233 70%);
+}
+.viewer-pages[hidden] { display: none; }
+.viewer-page { margin: 0; width: 100%; max-width: 900px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.viewer-page img {
+  width: 100%; height: auto; display: block; background: #fff; border-radius: 4px;
+  box-shadow: 0 8px 22px rgba(0, 4, 20, .6), 0 0 0 1px rgba(255,255,255,.25);
+}
+.viewer-page figcaption { color: var(--muted); font-size: .82rem; }
+.viewer-fallback { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; color: #fff; }
+.viewer-fallback[hidden] { display: none; }
+.pages li > .drag-handle svg { pointer-events: none; }
