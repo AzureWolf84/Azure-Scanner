@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## 1.57.0
+- Conta no Prosperity: em documentos com texto reconhecido, o botão "Conta no Prosperity" sugere valor (linha com "total") e vencimento, deixa você corrigir os dois e o nome, e gera um arquivo .json que o "Restaurar backup" do Prosperity já aceita. Elimina a redigitação de boletos e contas.
+- O arquivo leva só nome, valor, vencimento e uma nota; nada de PDF nem de texto reconhecido. O valor entra como "estimado" (o Prosperity pede para confirmar ao pagar). Não usa rede, login nem servidor, e não exige mudança no Prosperity.
+- Cuidado: o identificador da conta é fixo para o mesmo documento e vencimento. Restaurar o mesmo arquivo de novo depois de marcar a conta como paga no Prosperity desfaz o pagamento; por isso o app avisa quando você exporta a mesma conta outra vez. Documentos com senha são recusados.
+
 ## 1.56.0
 - Vencimento para o calendário: em documentos com texto reconhecido, o botão "Vencimento (.ics)" procura datas após "Vencimento", "Pagar até", "Data limite" ou "Validade", mostra a lista para você conferir e gera um arquivo .ics com eventos de dia inteiro e dois lembretes (véspera às 9h e no dia às 9h). Abra o arquivo no Google Agenda, Outlook ou Apple Calendário.
 - O arquivo só contém o nome do documento e o tipo de data; nada do texto reconhecido sai do aparelho. Não há login, token nem servidor. Documentos com senha são recusados.

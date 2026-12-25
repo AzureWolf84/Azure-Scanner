@@ -244,6 +244,7 @@
     actions.appendChild(actionButton(I18N.t('btn.print'), 'secondary', () => printDocument(d)));
     if (d.ocrText) actions.appendChild(actionButton(I18N.t('btn.copyText'), 'secondary', () => copyText(d)));
     if (d.ocrText) actions.appendChild(actionButton(I18N.t('btn.ics'), 'secondary', () => exportIcs(d)));
+    if (d.ocrText) actions.appendChild(actionButton(I18N.t('btn.prosp'), 'secondary', () => exportProsperity(d)));
     if (navigator.canShare) actions.appendChild(actionButton(I18N.t('btn.share'), 'secondary', () => shareDocument(d)));
     if (folderSupported()) actions.appendChild(actionButton(I18N.t('btn.toFolder'), 'secondary', () => copyDocsToFolder([d], { interactive: true })));
     actions.appendChild(actionButton(I18N.t('btn.rename'), 'secondary', () => renameDocument(d)));
@@ -760,6 +761,46 @@
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
     toast(I18N.t('ics.done', { n: events.length }));
+  }
+
+  /* Intercâmbio com o Prosperity: gera um arquivo que o "Restaurar backup" dele já aceita. Só metadados (nome, valor, vencimento). */
+  const PROSP_KEY = 'azure-scanner.prospExported';
+  function prospExported() { try { return JSON.parse(localStorage.getItem(PROSP_KEY) || '{}') || {}; } catch (e) { return {}; } }
+
+  async function exportProsperity(d) {
+    if (await isProtectedDoc(d)) { toast(I18N.t('prosp.protected')); return; }
+    const text = d.ocrText || '';
+    const due = Fields.dueDates(text);
+    const first = due.find((e) => e.label === 'Vencimento') || due[0];
+    const total = Fields.total(text);
+    const br = (iso) => iso.split('-').reverse().join('/');
+    const valor = prompt(I18N.t('prosp.askAmount', { hint: total === null ? I18N.t('prosp.noGuess') : I18N.t('prosp.guess') }), total === null ? '' : total.toFixed(2).replace('.', ','));
+    if (valor === null) return;
+    const cents = Fields.toCents(valor);
+    if (cents === null) { alert(I18N.t('prosp.badAmount')); return; }
+    const data = prompt(I18N.t('prosp.askDate'), first ? br(first.date) : '');
+    if (data === null) return;
+    const dueOn = Fields.parseDateBr(data);
+    if (!dueOn) { alert(I18N.t('prosp.badDate')); return; }
+    const nome = prompt(I18N.t('prosp.askName'), d.name);
+    if (nome === null) return;
+    const name = cleanText(nome, 80);
+    if (!name) { alert(I18N.t('prosp.badName')); return; }
+    const id = Fields.stableUuid('azure-scanner:' + d.id + ':' + dueOn);
+    const done = prospExported();
+    if (done[id] && !confirm(I18N.t('prosp.again', { when: new Date(done[id]).toLocaleString() }))) return;
+    const json = Fields.toProsperity([{ docId: d.id, name, dueOn, cents }]);
+    const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = Core.folderFileName(d.name) + ' - Prosperity.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    done[id] = new Date().toISOString();
+    try { localStorage.setItem(PROSP_KEY, JSON.stringify(done)); } catch (e) { /* sem persistência: só perde o aviso de repetição */ }
+    toast(I18N.t('prosp.done'));
   }
 
   async function renameDocument(d) {

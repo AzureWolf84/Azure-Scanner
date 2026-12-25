@@ -185,6 +185,66 @@
     return L.map(icsFold).join('\r\n') + '\r\n';
   };
 
+
+  /* ---------- Intercâmbio com o Prosperity (contas a pagar) ----------
+   * Gera o JSON que o "Restaurar backup" do Prosperity já aceita (app 'prosperity', format 3). Só metadados:
+   * nome, valor, vencimento e uma nota. O PDF e o texto reconhecido não entram no arquivo. */
+
+  /** Hash determinístico de 128 bits (cyrb128) formatado como UUID v4: o mesmo documento+data gera sempre o mesmo id. */
+  Fields.stableUuid = (str) => {
+    let h1 = 1779033703, h2 = 3144134277, h3 = 1013904242, h4 = 2773480762;
+    const s = String(str);
+    for (let i = 0; i < s.length; i++) {
+      const k = s.charCodeAt(i);
+      h1 = h2 ^ Math.imul(h1 ^ k, 597399067); h2 = h3 ^ Math.imul(h2 ^ k, 2869860233);
+      h3 = h4 ^ Math.imul(h3 ^ k, 951274213); h4 = h1 ^ Math.imul(h4 ^ k, 2716044179);
+    }
+    h1 = Math.imul(h3 ^ (h1 >>> 18), 597399067); h2 = Math.imul(h4 ^ (h2 >>> 22), 2869860233);
+    h3 = Math.imul(h1 ^ (h3 >>> 17), 951274213); h4 = Math.imul(h2 ^ (h4 >>> 19), 2716044179);
+    const hex = [(h1 ^ h2 ^ h3 ^ h4) >>> 0, (h2 ^ h1) >>> 0, (h3 ^ h1) >>> 0, (h4 ^ h1) >>> 0]
+      .map((n) => n.toString(16).padStart(8, '0')).join('');
+    return hex.slice(0, 8) + '-' + hex.slice(8, 12) + '-4' + hex.slice(13, 16) + '-' +
+      '89ab'[parseInt(hex.charAt(16), 16) & 3] + hex.slice(17, 20) + '-' + hex.slice(20, 32);
+  };
+
+  /** "dd/mm/aaaa" (ou "d/m/aa") -> "AAAA-MM-DD"; '' se inválida ou inexistente no calendário. */
+  Fields.parseDateBr = (s) => {
+    const m = /^\s*(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4}|\d{2})\s*$/.exec(String(s));
+    if (!m) return '';
+    const y = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
+    const mo = Number(m[2]), d = Number(m[1]);
+    const t = new Date(Date.UTC(y, mo - 1, d));
+    if (t.getUTCFullYear() !== y || t.getUTCMonth() !== mo - 1 || t.getUTCDate() !== d) return '';
+    return String(y).padStart(4, '0') + '-' + String(mo).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+  };
+
+  /** Reais (número ou texto "1.234,56") -> centavos inteiros; null se inválido ou <= 0. */
+  Fields.toCents = (v) => {
+    const n = typeof v === 'number' ? v : Fields.parseMoney(String(v).replace(/^\s*R\$\s*/, '')
+      .replace(/^(\d+)$/, '$1,00'));
+    if (n === null || !isFinite(n)) return null;
+    const c = Math.round(n * 100);
+    return Number.isSafeInteger(c) && c > 0 ? c : null;
+  };
+
+  /**
+   * bills: [{ docId, name, dueOn:'AAAA-MM-DD', cents, note? }] -> JSON (texto) no formato de backup do Prosperity.
+   * Sem group_id: o Prosperity coloca no grupo padrão. Valor marcado como estimado (veio de OCR): confirmar ao pagar.
+   */
+  Fields.toProsperity = (bills, opts) => {
+    const now = (opts && opts.now) || new Date();
+    const rows = bills.map((b) => ({
+      id: Fields.stableUuid('azure-scanner:' + b.docId + ':' + b.dueOn),
+      name: String(b.name).replace(/\s+/g, ' ').trim().slice(0, 80),
+      amount_cents: b.cents,
+      amount_estimated: true,
+      due_on: b.dueOn,
+      category: null,
+      note: String(b.note || 'Criada pelo Azure Scanner. Confira valor e vencimento no documento original.').slice(0, 300)
+    }));
+    return JSON.stringify({ app: 'prosperity', format: 3, exported_at: now.toISOString(), default_group: null, groups: [], bills: rows, receipts: [] }, null, 2);
+  };
+
   root.Fields = Fields;
   if (typeof module !== 'undefined' && module.exports) module.exports = Fields;
 })(typeof self !== 'undefined' ? self : this);
