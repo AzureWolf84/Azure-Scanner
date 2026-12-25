@@ -4,9 +4,14 @@
 (function (root) {
   'use strict';
   const APP = {
-    version: '1.55.0',
+    version: '1.56.0',
     build: '2026-12-25',
     changelog: [
+      { version: '1.56.0', items: [
+        'Vencimento para o calendário: em documentos com texto reconhecido, o botão "Vencimento (.ics)" procura datas após "Vencimento", "Pagar até", "Data limite" ou "Validade", mostra a lista para você conferir e gera um arquivo .ics com eventos de dia inteiro e dois lembretes (véspera às 9h e no dia às 9h). Abra o arquivo no Google Agenda, Outlook ou Apple Calendário.',
+        'O arquivo só contém o nome do documento e o tipo de data; nada do texto reconhecido sai do aparelho. Não há login, token nem servidor. Documentos com senha são recusados.',
+        'Limite: depende do OCR e de uma heurística de palavras-chave (data na mesma linha ou na primeira linha não vazia seguinte); por isso a confirmação antes de gerar. Datas inexistentes (31/02) são descartadas.'
+      ] },
       { version: '1.55.0', items: [
         'Pasta de sincronização (Chrome ou Edge no computador): em Configurações, escolha uma pasta que o Google Drive, Dropbox ou OneDrive do computador já sincroniza. Cada documento ganha o botão "Salvar na pasta", e há a opção de gravar sozinho cada PDF novo.',
         'Não usa login, token nem servidor: o app só escreve o arquivo e o cliente de sincronização do computador faz o resto. Nunca sobrescreve (se já existir, grava "Nome (2).pdf") e limpa nomes inválidos no Windows.',

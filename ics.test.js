@@ -1,0 +1,53 @@
+// Testes de vencimentos (Fields.dueDates) e do arquivo de calendário (Fields.toIcs).
+const Fields = require('./fields.js');
+let f = 0, p = 0; const ok = (c, m) => { if (c) p++; else { f++; console.log('FALHA:', m); } };
+const dd = (t) => JSON.stringify(Fields.dueDates(t));
+ok(dd('Vencimento 15/01/2027') === '[{"date":"2027-01-15","label":"Vencimento"}]', 'mesma linha: ' + dd('Vencimento 15/01/2027'));
+ok(dd('BOLETO\nVencimento\n15/01/2027\nValor 100,00') === '[{"date":"2027-01-15","label":"Vencimento"}]', 'rótulo acima do valor (boleto)');
+ok(dd('Emissão 01/01/2027 Vencimento 20/01/2027') === '[{"date":"2027-01-20","label":"Vencimento"}]', 'não confunde com a emissão na mesma linha: ' + dd('Emissão 01/01/2027 Vencimento 20/01/2027'));
+ok(dd('BOLETO\nVencimento\n\n15/01/2027\n\nValor') === '[{"date":"2027-01-15","label":"Vencimento"}]', 'OCR com linhas em branco entre o rótulo e a data');
+ok(dd('Vencimento\n\n\n\n\n\n15/01/2027') === '[]', 'branco demais: não procura longe');
+ok(dd('Data de vencimento: 5 de março de 2027') === '[{"date":"2027-03-05","label":"Vencimento"}]', 'data por extenso');
+ok(dd('Pagar até 10/02/2027') === '[{"date":"2027-02-10","label":"Pagar até"}]', 'pagar até');
+ok(dd('Pagável até 10/02/27').includes('2027-02-10'), 'ano com dois dígitos');
+ok(dd('Validade: 05/05/2030') === '[{"date":"2030-05-05","label":"Validade"}]', 'validade');
+ok(dd('Data limite 30/06/2027').includes('Data limite'), 'data limite');
+ok(dd('Vence em 31/02/2027') === '[]', 'data inexistente é descartada');
+ok(dd('Vencimento\nEmissão 01/01/2027') === '[]', 'linha seguinte com "emissão" não é vencimento');
+ok(dd('Vencimento\n' + 'x'.repeat(80) + ' 01/01/2027') === '[]', 'linha seguinte longa demais é ignorada');
+ok(dd('Compra em 01/01/2027\nTotal 10,00') === '[]', 'sem palavra-chave não há vencimento');
+ok(dd('') === '[]' && dd(null) === '[]', 'texto vazio');
+ok(dd('Vencimento 15/01/2027\nVencimento 15/01/2027') === '[{"date":"2027-01-15","label":"Vencimento"}]', 'sem duplicatas');
+const m = Fields.dueDates('Validade 01/12/2028\nVencimento 15/01/2027\nPagar até 02/01/2027');
+ok(m.map((x) => x.date).join() === '2027-01-02,2027-01-15,2028-12-01', 'ordenado por data: ' + m.map((x) => x.date));
+ok(Fields.dueDates('Vencimento 15/01/2027 Vencimento 16/01/2027').length === 2, 'duas palavras na mesma linha');
+// não trava com texto grande (regressão: laço infinito no lastIndex)
+const big = ('Vencimento sem data aqui\n').repeat(5000) + 'Vencimento 15/01/2027';
+const t0 = Date.now(); const r = Fields.dueDates(big);
+ok(Date.now() - t0 < 1500 && r.length === 1, 'texto grande em tempo razoável: ' + (Date.now() - t0) + 'ms');
+
+const NOW = new Date(Date.UTC(2026, 11, 25, 5, 4, 3));
+const ics = Fields.toIcs([{ uid: 'doc1-2027-01-15-0@azure-scanner', date: '2027-01-15', summary: 'Vencimento: Conta, luz; março', description: 'Linha 1\nLinha 2 \\ fim' }], { now: NOW });
+ok(ics.startsWith('BEGIN:VCALENDAR\r\nVERSION:2.0\r\n') && ics.endsWith('END:VCALENDAR\r\n'), 'estrutura do calendário');
+ok(!/[^\r]\n/.test(ics), 'todas as quebras de linha são CRLF');
+ok(ics.includes('DTSTAMP:20261225T050403Z'), 'carimbo em UTC');
+ok(ics.includes('DTSTART;VALUE=DATE:20270115\r\nDTEND;VALUE=DATE:20270116\r\n'), 'evento de dia inteiro (fim exclusivo)');
+ok(ics.includes('SUMMARY:Vencimento: Conta\\, luz\\; março'), 'escapa vírgula e ponto e vírgula');
+ok(ics.includes('DESCRIPTION:Linha 1\\nLinha 2 \\\\ fim'), 'escapa quebra de linha e barra invertida');
+ok(ics.includes('UID:doc1-2027-01-15-0@azure-scanner'), 'UID estável');
+ok((ics.match(/BEGIN:VALARM/g) || []).length === 2 && ics.includes('TRIGGER:-PT15H') && ics.includes('TRIGGER:PT9H'), 'dois lembretes (9h do dia anterior e do dia)');
+const ics2 = Fields.toIcs([{ uid: 'doc1-2027-01-15-0@azure-scanner', date: '2027-01-15', summary: 'x', description: '' }], { now: new Date(Date.UTC(2030, 0, 1)) });
+ok(ics2.includes('UID:doc1-2027-01-15-0@azure-scanner'), 'UID não depende do carimbo (reimportar atualiza, não duplica)');
+const rolls = [['2027-12-31', '20280101'], ['2028-02-28', '20280229'], ['2027-02-28', '20270301'], ['2027-04-30', '20270501']];
+rolls.forEach(([d, e]) => ok(Fields.toIcs([{ uid: 'u', date: d, summary: 's' }]).includes('DTEND;VALUE=DATE:' + e), 'fim do dia ' + d + ' -> ' + e));
+ok(!Fields.toIcs([{ uid: 'u', date: '15/01/2027', summary: 's' }, { uid: 'v', date: '2027-13-01x', summary: 's' }]).includes('BEGIN:VEVENT'), 'data fora do formato é ignorada');
+ok(!/BEGIN:VEVENT/.test(Fields.toIcs([])) && Fields.toIcs(null).includes('END:VCALENDAR'), 'lista vazia gera calendário sem eventos');
+// dobra de linha: nenhuma linha passa de 75 bytes e nenhum caractere UTF-8 é partido
+const longo = 'Ação ' + 'çãõ'.repeat(60);
+const folded = Fields.toIcs([{ uid: 'u', date: '2027-01-15', summary: longo, description: longo }], { now: NOW });
+const bad = folded.split('\r\n').filter((l) => Buffer.byteLength(l, 'utf8') > 75);
+ok(bad.length === 0, 'linhas dobradas em até 75 bytes (' + bad.length + ' acima)');
+const unfolded = folded.replace(/\r\n /g, '');
+ok(unfolded.includes('SUMMARY:' + longo), 'desdobrar devolve o texto original, sem corromper acentos');
+ok(!ics.includes('ocr') && !/\d{3}\.\d{3}\.\d{3}-\d{2}/.test(ics), 'o arquivo só leva o que foi passado (sem texto do documento)');
+console.log(`Testes de vencimentos e calendário: ${p} aprovados, ${f} falhas`); process.exit(f ? 1 : 0);

@@ -243,6 +243,7 @@
     actions.appendChild(actionButton(I18N.t('btn.install'), 'secondary', () => downloadDocument(d)));
     actions.appendChild(actionButton(I18N.t('btn.print'), 'secondary', () => printDocument(d)));
     if (d.ocrText) actions.appendChild(actionButton(I18N.t('btn.copyText'), 'secondary', () => copyText(d)));
+    if (d.ocrText) actions.appendChild(actionButton(I18N.t('btn.ics'), 'secondary', () => exportIcs(d)));
     if (navigator.canShare) actions.appendChild(actionButton(I18N.t('btn.share'), 'secondary', () => shareDocument(d)));
     if (folderSupported()) actions.appendChild(actionButton(I18N.t('btn.toFolder'), 'secondary', () => copyDocsToFolder([d], { interactive: true })));
     actions.appendChild(actionButton(I18N.t('btn.rename'), 'secondary', () => renameDocument(d)));
@@ -732,6 +733,33 @@
     }
     toast(names.length === 1 ? I18N.t('folder.saved', { name: names[0] }) : I18N.t('folder.savedMany', { n: names.length }));
     return true;
+  }
+
+  /* ---------- Vencimentos para o calendário (.ics) ---------- */
+  async function exportIcs(d) {
+    if (await isProtectedDoc(d)) { toast(I18N.t('ics.protected')); return; }
+    const found = Fields.dueDates(d.ocrText || '');
+    if (!found.length) { alert(I18N.t('ics.none')); return; }
+    const today = new Date();
+    const todayIso = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
+    const br = (iso) => iso.split('-').reverse().join('/');
+    const list = found.map((e) => '• ' + e.label + ': ' + br(e.date) + (e.date < todayIso ? ' (' + I18N.t('ics.past') + ')' : '')).join('\n');
+    if (!confirm(I18N.t('ics.confirm', { name: d.name, list }))) return;
+    const events = found.map((e, k) => ({
+      uid: d.id + '-' + e.date + '-' + k + '@azure-scanner',
+      date: e.date,
+      summary: e.label + ': ' + d.name,
+      description: 'Documento: ' + d.name + '. Gerado pelo Azure Scanner a partir de texto reconhecido: confira no documento original.'
+    }));
+    const url = URL.createObjectURL(new Blob([Fields.toIcs(events)], { type: 'text/calendar;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = Core.folderFileName(d.name) + '.ics';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    toast(I18N.t('ics.done', { n: events.length }));
   }
 
   async function renameDocument(d) {

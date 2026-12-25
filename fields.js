@@ -117,6 +117,74 @@
   /** CSV com ';' (padrão do Excel em pt-BR), CRLF e BOM UTF-8. `rows` já em células de texto. */
   Fields.toCsv = (rows) => '\uFEFF' + [Fields.COLUMNS, ...rows].map((r) => r.map(Fields.cell).join(';')).join('\r\n') + '\r\n';
 
+  /* ---------- Vencimentos e arquivo de calendário (.ics) ---------- */
+  const DUE_KEY = /(?:data\s+de\s+)?(venc(?:imento|e|\.)|pagar\s+at[eé]|pag[aá]vel\s+at[eé]|data\s+limite|validade)/gi;
+  const DUE_KEY_ONCE = new RegExp(DUE_KEY.source, 'gi');
+  const dueLabel = (k) => (/validade/i.test(k) ? 'Validade' : /limite/i.test(k) ? 'Data limite' : /pag/i.test(k) ? 'Pagar até' : 'Vencimento');
+
+  /** Datas ligadas a "vencimento", "pagar até", "data limite" ou "validade": na mesma linha, depois da palavra, ou na primeira data da linha seguinte (boletos trazem o rótulo acima do valor). */
+  Fields.dueDates = (text) => {
+    const lines = String(text || '').split('\n');
+    const out = [], seen = new Set();
+    const push = (date, label) => { const k = date + '|' + label; if (!seen.has(k)) { seen.add(k); out.push({ date, label }); } };
+    lines.forEach((line, i) => {
+      for (const m of line.matchAll(DUE_KEY)) {
+        const label = dueLabel(m[1]);
+        const rest = line.slice(m.index + m[0].length).replace(DUE_KEY_ONCE, ' ');
+        const here = Fields.dates(rest);
+        if (here.length) { push(here[0], label); continue; }
+        let next = '';
+        for (let k = i + 1; k < lines.length && k <= i + 4; k++) { if (lines[k].trim()) { next = lines[k].trim(); break; } } // o OCR costuma intercalar linhas em branco
+        if (next && next.length <= 60 && !/venc|validade|emiss/i.test(next)) {
+          const d = Fields.dates(next);
+          if (d.length) push(d[0], label);
+        }
+      }
+    });
+    return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  };
+
+  const icsEscape = (t) => String(t).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+  /** Dobra linhas com mais de 75 bytes (RFC 5545), sem partir caracteres UTF-8. */
+  const icsFold = (line) => {
+    const enc = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
+    const bytes = (c) => (enc ? enc.encode(c).length : c.length);
+    const out = [];
+    let cur = '', n = 0, limit = 75;
+    for (const ch of line) {
+      const b = bytes(ch);
+      if (n + b > limit) { out.push(cur); cur = ' '; n = 1; limit = 75; }
+      cur += ch; n += b;
+    }
+    out.push(cur);
+    return out.join('\r\n');
+  };
+  const icsDay = (iso) => iso.replace(/-/g, '');
+  const nextDay = (iso) => {
+    const [y, m, d] = iso.split('-').map(Number);
+    const t = new Date(Date.UTC(y, m - 1, d + 1));
+    return t.getUTCFullYear() + pad(t.getUTCMonth() + 1) + pad(t.getUTCDate());
+  };
+
+  /** Arquivo .ics (eventos de dia inteiro com lembretes às 9h do dia anterior e do próprio dia).
+   * events: [{ uid, date:'AAAA-MM-DD', summary, description }]. Não leva o texto do documento, só o que for passado. */
+  Fields.toIcs = (events, opts) => {
+    const now = (opts && opts.now) || new Date();
+    const stamp = now.getUTCFullYear() + pad(now.getUTCMonth() + 1) + pad(now.getUTCDate()) + 'T' + pad(now.getUTCHours()) + pad(now.getUTCMinutes()) + pad(now.getUTCSeconds()) + 'Z';
+    const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Azure Scanner//Vencimentos//PT-BR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+    for (const e of events || []) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(e.date)) continue;
+      L.push('BEGIN:VEVENT', 'UID:' + icsEscape(e.uid), 'DTSTAMP:' + stamp,
+        'DTSTART;VALUE=DATE:' + icsDay(e.date), 'DTEND;VALUE=DATE:' + nextDay(e.date),
+        'SUMMARY:' + icsEscape(e.summary), 'DESCRIPTION:' + icsEscape(e.description || ''), 'TRANSP:TRANSPARENT',
+        'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsEscape(e.summary), 'TRIGGER:-PT15H', 'END:VALARM',
+        'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsEscape(e.summary), 'TRIGGER:PT9H', 'END:VALARM',
+        'END:VEVENT');
+    }
+    L.push('END:VCALENDAR');
+    return L.map(icsFold).join('\r\n') + '\r\n';
+  };
+
   root.Fields = Fields;
   if (typeof module !== 'undefined' && module.exports) module.exports = Fields;
 })(typeof self !== 'undefined' ? self : this);
