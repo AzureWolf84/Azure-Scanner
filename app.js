@@ -244,6 +244,7 @@
     actions.appendChild(actionButton(I18N.t('btn.print'), 'secondary', () => printDocument(d)));
     if (d.ocrText) actions.appendChild(actionButton(I18N.t('btn.copyText'), 'secondary', () => copyText(d)));
     if (navigator.canShare) actions.appendChild(actionButton(I18N.t('btn.share'), 'secondary', () => shareDocument(d)));
+    if (folderSupported()) actions.appendChild(actionButton(I18N.t('btn.toFolder'), 'secondary', () => copyDocsToFolder([d], { interactive: true })));
     actions.appendChild(actionButton(I18N.t('btn.rename'), 'secondary', () => renameDocument(d)));
     actions.appendChild(actionButton(I18N.t('btn.redact'), 'secondary', () => redactDocument(d)));
     if (d.pageCount > 1) actions.appendChild(actionButton(I18N.t('btn.split'), 'secondary', () => splitDocument(d)));
@@ -665,6 +666,72 @@
     } catch (e) {
       if (e.name !== 'AbortError') toast('Não foi possível compartilhar.');
     }
+  }
+
+  /* ---------- Pasta de sincronização (computador) ---------- */
+  // Grava cópias dos PDFs numa pasta que o cliente de Drive/Dropbox/OneDrive do computador já sincroniza.
+  // Só existe onde o navegador oferece showDirectoryPicker (Chrome/Edge no computador); no Android fica oculto.
+  let syncFolder = null;
+  function folderSupported() { return typeof window.showDirectoryPicker === 'function'; }
+  function autoFolderOn() { return localStorage.getItem('azure-scanner.autoFolder') === 'on'; }
+  async function loadSyncFolder() {
+    if (!folderSupported()) return null;
+    syncFolder = (await getConfig('syncFolder')) || null;
+    return syncFolder;
+  }
+  async function renderFolderSection() {
+    $('#folderSection').hidden = !folderSupported();
+    if (!folderSupported()) return;
+    await loadSyncFolder();
+    $('#folderInfo').textContent = syncFolder ? I18N.t('folder.current', { name: syncFolder.name }) : I18N.t('folder.none');
+    $('#btnForgetFolder').hidden = !syncFolder;
+    $('#autoFolderToggle').checked = autoFolderOn() && !!syncFolder;
+  }
+  async function pickSyncFolder() {
+    try {
+      const h = await window.showDirectoryPicker({ id: 'azure-scanner', mode: 'readwrite' });
+      await setConfig('syncFolder', h);
+      if (!(await getConfig('syncFolder'))) throw new Error('A pasta não pôde ser guardada neste navegador.');
+      syncFolder = h;
+      toast(I18N.t('folder.picked', { name: h.name }));
+      renderFolderSection().catch(() => {});
+      return h;
+    } catch (e) {
+      if (!e || e.name !== 'AbortError') toast(I18N.t('folder.failed'));
+      return null;
+    }
+  }
+  async function forgetSyncFolder() {
+    try {
+      const db = await openDB();
+      await new Promise((res, rej) => { const t = db.transaction('config', 'readwrite'); t.objectStore('config').delete('syncFolder'); t.oncomplete = res; t.onerror = () => rej(t.error); });
+      db.close();
+    } catch (e) { /* se falhar, a pasta continua guardada e o botão continua visível */ }
+    syncFolder = null;
+    localStorage.removeItem('azure-scanner.autoFolder');
+    await renderFolderSection();
+    toast(I18N.t('folder.forgotten'));
+  }
+  /** Copia PDFs da biblioteca para a pasta. interactive=true (toque do usuário) pode escolher a pasta e pedir permissão. */
+  async function copyDocsToFolder(docs, opts) {
+    const interactive = !!(opts && opts.interactive);
+    if (!folderSupported()) return false;
+    let h = syncFolder || await loadSyncFolder();
+    if (!h) {
+      if (!interactive) return false;
+      h = await pickSyncFolder();
+      if (!h) return false;
+    }
+    if (!(await Core.folderPermission(h, interactive))) { toast(I18N.t('folder.denied')); return false; }
+    const names = [];
+    try {
+      for (const d of docs) names.push(await Core.writeToFolder(h, d.name, d.pdf, 'pdf'));
+    } catch (e) {
+      toast(I18N.t('folder.failed'));
+      return false;
+    }
+    toast(names.length === 1 ? I18N.t('folder.saved', { name: names[0] }) : I18N.t('folder.savedMany', { n: names.length }));
+    return true;
   }
 
   async function renameDocument(d) {
@@ -2226,6 +2293,7 @@
       show('home');
       renderLibrary();
       maybeWarnNotPersistent();
+      if (autoFolderOn() && folderSupported()) copyDocsToFolder(docs, { interactive: false }).catch(() => {});
     } catch (e) {
       if (Core.isQuotaError(e)) alert(I18N.t('space.quota'));
       else toast('Não foi possível salvar. Verifique o armazenamento do aparelho.');
@@ -2716,6 +2784,12 @@
       refreshInstallCard();
     });
     $('#autoCaptureToggle').addEventListener('change', (e) => localStorage.setItem('azure-scanner.autoCapture', e.target.checked ? 'on' : 'off'));
+    $('#btnPickFolder').addEventListener('click', () => { pickSyncFolder(); });
+    $('#btnForgetFolder').addEventListener('click', () => { forgetSyncFolder(); });
+    $('#autoFolderToggle').addEventListener('change', async (e) => {
+      if (e.target.checked && !syncFolder && !(await pickSyncFolder())) { e.target.checked = false; return; }
+      if (e.target.checked) localStorage.setItem('azure-scanner.autoFolder', 'on'); else localStorage.removeItem('azure-scanner.autoFolder');
+    });
     $('#readCodesToggle').addEventListener('change', (e) => localStorage.setItem('azure-scanner.readCodes', e.target.checked ? 'on' : 'off'));
     $('#qualityAlertToggle').addEventListener('change', (e) => localStorage.setItem('azure-scanner.qualityAlert', e.target.checked ? 'on' : 'off'));
     $('#autoRotateToggle').addEventListener('change', (e) => localStorage.setItem('azure-scanner.autoRotate', e.target.checked ? 'on' : 'off'));
@@ -3264,6 +3338,7 @@
     updateModelsTotal();
     loadQualitySettings();
     renderTrash();
+    renderFolderSection().catch(() => {});
   }
 
   async function removeAllModels() {

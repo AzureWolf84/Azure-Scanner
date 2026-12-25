@@ -2017,6 +2017,62 @@
     return list.map((q) => q.map((p) => [p[0] * kx, p[1] * ky]));
   };
 
+
+  /* ---------- Pasta sincronizada (File System Access) ---------- */
+  const WIN_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
+
+  /** Nome de arquivo seguro para qualquer sistema (sem extensão): troca caracteres proibidos, corta pontos e espaços do fim, evita nomes reservados do Windows. */
+  Core.folderFileName = function (name) {
+    let n = String(name == null ? '' : name).replace(/[\u0000-\u001f\\/:*?"<>|]+/g, '_').replace(/\s+/g, ' ').trim().replace(/[. ]+$/g, '');
+    if (!n || /^_+$/.test(n)) n = 'documento';
+    if (WIN_RESERVED.test(n)) n = n + '_';
+    if (n.length > 120) n = n.slice(0, 120).replace(/[. ]+$/g, '');
+    return n;
+  };
+
+  /** Primeiro nome livre: "Nome.pdf", "Nome (2).pdf", ... Nunca devolve um nome que já existe. */
+  Core.uniqueFileName = async function (base, ext, exists) {
+    for (let i = 1; i <= 999; i++) {
+      const candidate = i === 1 ? `${base}.${ext}` : `${base} (${i}).${ext}`;
+      if (!(await exists(candidate))) return candidate;
+    }
+    throw new Error('Não há nome livre na pasta para ' + base);
+  };
+
+  /** Grava um arquivo novo na pasta (FileSystemDirectoryHandle). Nunca sobrescreve; se a gravação falhar, não deixa arquivo pela metade. */
+  Core.writeToFolder = async function (dir, rawName, blob, ext) {
+    const extension = ext || 'pdf';
+    const name = await Core.uniqueFileName(Core.folderFileName(rawName), extension, async (n) => {
+      try { await dir.getFileHandle(n); return true; } catch (e) {
+        if (e && e.name === 'NotFoundError') return false;
+        throw e;
+      }
+    });
+    const fh = await dir.getFileHandle(name, { create: true });
+    let w = null;
+    try {
+      w = await fh.createWritable();
+      await w.write(blob);
+      await w.close();
+    } catch (e) {
+      try { if (w) await w.abort(); } catch (e2) { /* melhor esforço */ }
+      try { await dir.removeEntry(name); } catch (e3) { /* melhor esforço */ }
+      throw e;
+    }
+    return name;
+  };
+
+  /** Garante permissão de escrita na pasta. Com request=true pede ao usuário (só funciona dentro de um toque). */
+  Core.folderPermission = async function (handle, request) {
+    if (!handle) return false;
+    const opts = { mode: 'readwrite' };
+    try {
+      if (handle.queryPermission && (await handle.queryPermission(opts)) === 'granted') return true;
+      if (request && handle.requestPermission) return (await handle.requestPermission(opts)) === 'granted';
+    } catch (e) { /* permissão indisponível */ }
+    return false;
+  };
+
   if (typeof module !== 'undefined' && module.exports) module.exports = Core;
   else root.Core = Core;
 })(typeof self !== 'undefined' ? self : this);

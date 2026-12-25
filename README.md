@@ -9,6 +9,7 @@
 ## Recursos
 
 **Captura**
+- **Pasta sincronizada (computador):** grava cópias dos PDFs numa pasta que o Drive, Dropbox ou OneDrive do computador já sincroniza, sem login no app.
 - Câmera traseira com detecção automática da folha e captura automática quando o enquadramento estabiliza.
 - Pré-visualização tratada ao vivo (com o filtro Automático).
 - Seletor de câmera, zoom e foco por toque.

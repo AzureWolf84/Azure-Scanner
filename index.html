@@ -111,6 +111,16 @@
       <h2 data-i18n="settings.trash">Lixeira</h2>
       <p class="hint" data-i18n="settings.trashHint">Documentos excluídos ficam aqui por 30 dias.</p>
       <ul id="trashList" class="library"></ul>
+      <div id="folderSection" hidden>
+        <h2 data-i18n="folder.title">Pasta de sincronização (computador)</h2>
+        <p class="hint" data-i18n="folder.hint">Escolha uma pasta que o Google Drive, Dropbox ou OneDrive do computador já sincroniza.</p>
+        <p id="folderInfo" class="hint">Nenhuma pasta escolhida.</p>
+        <div class="actions">
+          <button id="btnPickFolder" class="secondary" type="button" data-i18n="folder.pick">Escolher pasta</button>
+          <button id="btnForgetFolder" class="secondary" type="button" data-i18n="folder.forget" hidden>Esquecer pasta</button>
+        </div>
+        <label class="radio toggle"><input id="autoFolderToggle" type="checkbox"> <span data-i18n="folder.auto">Gravar na pasta cada PDF novo</span></label>
+      </div>
       <h2 data-i18n="settings.data">Meus dados</h2>
       <div class="actions">
         <button id="btnExport" class="secondary" type="button" data-i18n="settings.export">Exportar meus dados (ZIP)</button>

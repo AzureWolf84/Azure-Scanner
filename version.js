@@ -4,9 +4,14 @@
 (function (root) {
   'use strict';
   const APP = {
-    version: '1.54.0',
+    version: '1.55.0',
     build: '2026-12-25',
     changelog: [
+      { version: '1.55.0', items: [
+        'Pasta de sincronização (Chrome ou Edge no computador): em Configurações, escolha uma pasta que o Google Drive, Dropbox ou OneDrive do computador já sincroniza. Cada documento ganha o botão "Salvar na pasta", e há a opção de gravar sozinho cada PDF novo.',
+        'Não usa login, token nem servidor: o app só escreve o arquivo e o cliente de sincronização do computador faz o resto. Nunca sobrescreve (se já existir, grava "Nome (2).pdf") e limpa nomes inválidos no Windows.',
+        'Limites: não existe no Android (o navegador não oferece pasta); depois de reiniciar o navegador ele pode pedir a permissão de novo; "Apagar meus dados" não apaga o que já foi gravado na pasta.'
+      ] },
       { version: '1.54.0', items: [
         'Política de segurança de conteúdo (CSP): o app só executa scripts da própria origem (sem eval e sem script embutido) e só se conecta às origens que já usava (Hugging Face e jsDelivr para modelos, GitHub para o modelo de fórmulas). Limita o estrago de uma eventual injeção de código, o que importa porque o app guarda CPF, CNPJ e notas fiscais.',
         'No HTML único, cada script embutido é autorizado pelo hash SHA-256 na própria política, gerado pelo build.',
