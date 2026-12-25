@@ -227,21 +227,62 @@
     return Number.isSafeInteger(c) && c > 0 ? c : null;
   };
 
+  /** "Parcela 3/12", "parcela 03 de 12", "Prestação: 3/12" -> { no, total } ou null. Não confunde com data (03/12/2026). */
+  Fields.parseInstallment = (text) => {
+    const m = /(?:parcela|parc\.?|presta[cç][aã]o|prest\.?)\s*(?:n[º°o.]*\s*)?[:\-]?\s*(\d{1,3})\s*(?:\/|de|-)\s*(\d{1,3})(?!\d|\s*[\/.]\d)/i.exec(String(text || ''));
+    if (!m) return null;
+    const no = Number(m[1]), total = Number(m[2]);
+    return total >= 2 && total <= 480 && no >= 1 && no <= total ? { no, total } : null;
+  };
+
+  const addMonths = (ym, n) => {
+    const t = Number(ym.slice(0, 4)) * 12 + Number(ym.slice(5, 7)) - 1 + n;
+    return String(Math.floor(t / 12)).padStart(4, '0') + '-' + String(t % 12 + 1).padStart(2, '0');
+  };
+  const dateIn = (ym, day) => {
+    const last = new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0)).getUTCDate();
+    return ym + '-' + String(Math.min(day, last)).padStart(2, '0');
+  };
+  /** Mesma regra do Prosperity (bills.js: instanceId): série + mês = id fixo, então reexportar não duplica. */
+  Fields.instanceId = (seriesId, ym) => seriesId.slice(0, -6) + ym.replace('-', '');
+
   /**
-   * bills: [{ docId, name, dueOn:'AAAA-MM-DD', cents, note? }] -> JSON (texto) no formato de backup do Prosperity.
+   * bills: [{ docId, name, dueOn:'AAAA-MM-DD', cents, note?, series? }] -> JSON (texto) no formato de backup do Prosperity.
+   * series (opcional): { key, no, total, day?, expand? } transforma a conta numa parcela de uma série "installment".
+   *   key  = identifica a série (a mesma chave em vários itens = mesma série, como num carnê);
+   *   expand = também gera as parcelas seguintes (no+1..total) com o mesmo valor, no mesmo dia, marcadas como estimadas.
    * Sem group_id: o Prosperity coloca no grupo padrão. Valor marcado como estimado (veio de OCR): confirmar ao pagar.
    */
   Fields.toProsperity = (bills, opts) => {
     const now = (opts && opts.now) || new Date();
-    const rows = bills.map((b) => ({
-      id: Fields.stableUuid('azure-scanner:' + b.docId + ':' + b.dueOn),
+    const rows = [];
+    const base = (b, due, cents) => ({
+      id: Fields.stableUuid('azure-scanner:' + b.docId + ':' + due),
       name: String(b.name).replace(/\s+/g, ' ').trim().slice(0, 80),
-      amount_cents: b.cents,
-      amount_estimated: true,
-      due_on: b.dueOn,
+      amount_cents: cents,
+      amount_estimated: b.estimated !== false,
+      due_on: due,
       category: null,
       note: String(b.note || 'Criada pelo Azure Scanner. Confira valor e vencimento no documento original.').slice(0, 300)
-    }));
+    });
+    for (const b of bills) {
+      const sr = b.series;
+      if (!sr) { rows.push(base(b, b.dueOn, b.cents)); continue; }
+      if (!Number.isInteger(sr.no) || !Number.isInteger(sr.total) || sr.no < 1 || sr.no > sr.total || sr.total > 480) throw new Error('parcela inválida');
+      const series_id = Fields.stableUuid('azure-scanner:series:' + sr.key);
+      const day = sr.day || Number(b.dueOn.slice(8)), first = b.dueOn.slice(0, 7);
+      const last = sr.expand ? sr.total : sr.no;
+      for (let n = sr.no; n <= last; n++) {
+        const ym = addMonths(first, n - sr.no);
+        const due = n === sr.no ? b.dueOn : dateIn(ym, day);
+        rows.push({
+          ...base(b, due, b.cents), ...(n === sr.no ? {} : { amount_estimated: true }), id: Fields.instanceId(series_id, ym), series_id, series_kind: 'installment', series_day: day,
+          ref_month: ym, installment_no: n, installment_total: sr.total, ...(n === sr.no ? {} : { note: 'Parcela prevista pelo Azure Scanner (mesmo valor e dia da parcela lida). Confira no carnê.' })
+        });
+      }
+    }
+    const seen = new Set();
+    for (const r of rows) { if (seen.has(r.id)) throw new Error('duas parcelas no mesmo mês da mesma série'); seen.add(r.id); }
     return JSON.stringify({ app: 'prosperity', format: 3, exported_at: now.toISOString(), default_group: null, groups: [], bills: rows, receipts: [] }, null, 2);
   };
 

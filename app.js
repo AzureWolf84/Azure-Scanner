@@ -267,6 +267,7 @@
     $('#btnBulkTrash').disabled = n === 0;
     $('#btnBulkMerge').disabled = n < 2;
     $('#btnBulkCsv').disabled = n === 0;
+    $('#btnBulkProsp').disabled = n === 0;
   }
 
   function setSelectMode(on) {
@@ -767,18 +768,46 @@
   const PROSP_KEY = 'azure-scanner.prospExported';
   function prospExported() { try { return JSON.parse(localStorage.getItem(PROSP_KEY) || '{}') || {}; } catch (e) { return {}; } }
 
-  async function exportProsperity(d) {
-    if (await isProtectedDoc(d)) { toast(I18N.t('prosp.protected')); return; }
+  /** Dados de cobrança de um documento. Só o que passa nos dígitos verificadores (boleto) ou no CRC (Pix) é "confirmado". */
+  function billFacts(d) {
     const text = d.ocrText || '';
+    const code = Boleto.best(d, { isNfeKey: (k) => !!Codes.parseNfeKey(k) });
     const due = Fields.dueDates(text);
     const first = due.find((e) => e.label === 'Vencimento') || due[0];
     const total = Fields.total(text);
+    return {
+      code,
+      cents: code && code.cents ? code.cents : (total === null ? null : Fields.toCents(total)),
+      centsConfirmed: !!(code && code.cents),
+      dueOn: code && code.dueOn ? code.dueOn : (first ? first.date : ''),
+      dueConfirmed: !!(code && code.dueOn),
+      inst: Fields.parseInstallment(text)
+    };
+  }
+
+  function downloadProsperity(json, baseName) {
+    const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = Core.folderFileName(baseName) + ' - Prosperity.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+
+  async function exportProsperity(d) {
+    if (await isProtectedDoc(d)) { toast(I18N.t('prosp.protected')); return; }
+    const fx = billFacts(d);
     const br = (iso) => iso.split('-').reverse().join('/');
-    const valor = prompt(I18N.t('prosp.askAmount', { hint: total === null ? I18N.t('prosp.noGuess') : I18N.t('prosp.guess') }), total === null ? '' : total.toFixed(2).replace('.', ','));
+    const amountHint = fx.centsConfirmed
+      ? I18N.t(fx.code.kind === 'pix' ? 'prosp.fromPix' : 'prosp.fromCode')
+      : (fx.cents === null ? I18N.t('prosp.noGuess') : I18N.t('prosp.guess'));
+    const valor = prompt(I18N.t('prosp.askAmount', { hint: amountHint }), fx.cents === null ? '' : (fx.cents / 100).toFixed(2).replace('.', ','));
     if (valor === null) return;
     const cents = Fields.toCents(valor);
     if (cents === null) { alert(I18N.t('prosp.badAmount')); return; }
-    const data = prompt(I18N.t('prosp.askDate'), first ? br(first.date) : '');
+    const data = prompt(I18N.t('prosp.askDate', { hint: fx.dueConfirmed ? I18N.t('prosp.dateFromCode') : '' }), fx.dueOn ? br(fx.dueOn) : '');
     if (data === null) return;
     const dueOn = Fields.parseDateBr(data);
     if (!dueOn) { alert(I18N.t('prosp.badDate')); return; }
@@ -786,20 +815,61 @@
     if (nome === null) return;
     const name = cleanText(nome, 80);
     if (!name) { alert(I18N.t('prosp.badName')); return; }
+    let series = null;
+    if (fx.inst) {
+      const expand = fx.inst.no < fx.inst.total &&
+        confirm(I18N.t('prosp.expand', { no: fx.inst.no, total: fx.inst.total, from: fx.inst.no + 1 }));
+      series = { key: d.id, no: fx.inst.no, total: fx.inst.total, expand };
+    }
     const id = Fields.stableUuid('azure-scanner:' + d.id + ':' + dueOn);
     const done = prospExported();
     if (done[id] && !confirm(I18N.t('prosp.again', { when: new Date(done[id]).toLocaleString() }))) return;
-    const json = Fields.toProsperity([{ docId: d.id, name, dueOn, cents }]);
-    const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = Core.folderFileName(d.name) + ' - Prosperity.json';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    const exact = fx.centsConfirmed && cents === fx.cents;
+    let json;
+    try { json = Fields.toProsperity([{ docId: d.id, name, dueOn, cents, estimated: !exact, series }]); }
+    catch (e) { alert(I18N.t('prosp.seriesError')); return; }
+    downloadProsperity(json, d.name);
     done[id] = new Date().toISOString();
     try { localStorage.setItem(PROSP_KEY, JSON.stringify(done)); } catch (e) { /* sem persistência: só perde o aviso de repetição */ }
+    toast(I18N.t('prosp.done'));
+  }
+
+  /** Em lote: só entra o que tem valor E vencimento confirmados pelo código do boleto. Nada é adivinhado por OCR. */
+  async function bulkProsperity() {
+    const docs = (await Promise.all([...state.selected].map(getDoc))).filter(Boolean);
+    const ok = [];
+    let skipped = 0;
+    for (const d of docs) {
+      if (await isProtectedDoc(d)) { skipped++; continue; }
+      const fx = billFacts(d);
+      if (!fx.centsConfirmed || !fx.dueConfirmed) { skipped++; continue; }
+      ok.push({ d, fx });
+    }
+    if (!ok.length) { alert(I18N.t('prosp.bulkNone')); return; }
+    ok.sort((x, y) => x.fx.dueOn.localeCompare(y.fx.dueOn));
+    const br = (iso) => iso.split('-').reverse().join('/');
+    const list = ok.slice(0, 12).map((x) => `• ${x.d.name} — ${br(x.fx.dueOn)} — R$ ${(x.fx.cents / 100).toFixed(2).replace('.', ',')}`).join('\n') +
+      (ok.length > 12 ? '\n… +' + (ok.length - 12) : '');
+    if (!confirm(I18N.t('prosp.bulkConfirm', { n: ok.length, list, skipped: skipped ? I18N.t('prosp.bulkSkipped', { n: skipped }) : '' }))) return;
+    const done = prospExported();
+    const before = ok.filter((x) => done[Fields.stableUuid('azure-scanner:' + x.d.id + ':' + x.fx.dueOn)]).length;
+    if (before && !confirm(I18N.t('prosp.bulkAgain', { n: before }))) return;
+    const totals = new Set(ok.map((x) => x.fx.inst && x.fx.inst.total));
+    const asSeries = ok.length >= 2 && ok.every((x) => x.fx.inst) && totals.size === 1 && !totals.has(null) &&
+      confirm(I18N.t('prosp.bulkSeries', { total: [...totals][0] }));
+    const key = 'carne:' + ok.map((x) => x.d.id).sort().join(',');
+    const day = Number(ok[0].fx.dueOn.slice(8));
+    let json;
+    try {
+      json = Fields.toProsperity(ok.map((x) => ({
+        docId: x.d.id, name: cleanText(x.d.name, 80) || x.d.name, dueOn: x.fx.dueOn, cents: x.fx.cents, estimated: false,
+        series: asSeries ? { key, no: x.fx.inst.no, total: x.fx.inst.total, day } : null
+      })));
+    } catch (e) { alert(I18N.t('prosp.seriesError')); return; }
+    downloadProsperity(json, ok.length === 1 ? ok[0].d.name : 'Contas (' + ok.length + ')');
+    const stamp = new Date().toISOString();
+    ok.forEach((x) => { done[Fields.stableUuid('azure-scanner:' + x.d.id + ':' + x.fx.dueOn)] = stamp; });
+    try { localStorage.setItem(PROSP_KEY, JSON.stringify(done)); } catch (e) { /* idem */ }
     toast(I18N.t('prosp.done'));
   }
 
@@ -2744,6 +2814,7 @@
     $('#btnBulkOrganize').addEventListener('click', bulkOrganize);
     $('#btnBulkTrash').addEventListener('click', bulkTrash);
     $('#btnBulkMerge').addEventListener('click', bulkMerge);
+    $('#btnBulkProsp').addEventListener('click', bulkProsperity);
     $('#btnBulkCsv').addEventListener('click', async () => exportCsv(await Promise.all([...state.selected].map(getDoc))));
     $('#btnExportCsv').addEventListener('click', async () => exportCsv(await listDocs()));
     $('#btnRedetect').addEventListener('click', () => {

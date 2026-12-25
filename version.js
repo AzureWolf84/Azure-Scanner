@@ -4,9 +4,17 @@
 (function (root) {
   'use strict';
   const APP = {
-    version: '1.57.0',
+    version: '1.58.0',
     build: '2026-12-25',
     changelog: [
+      { version: '1.58.0', items: [
+        'Boleto lido pelo código: a linha digitável (47 dígitos, bancário; 48 dígitos, conta de luz/água/telefone/tributo), o código de barras (44) e o QR Pix são lidos e só valem se os dígitos verificadores (módulos 10 e 11) ou o CRC16 do Pix conferirem. Uma leitura de OCR com um dígito errado é descartada, nunca vira valor.',
+        'Do boleto bancário saem valor e vencimento (fator de vencimento, incluindo o reinício do ciclo em 22/02/2025, com o fator 1000). Da conta de concessionária sai o valor (identificador 6 ou 8); o vencimento só entra quando o campo livre traz uma data AAAAMMDD plausível, porque o padrão não obriga a informá-la. Do Pix sai o valor.',
+        'No botão "Conta no Prosperity", valor e vencimento vêm preenchidos com a indicação "confirmado pelo código"; você ainda confere e pode corrigir. Valor confirmado e mantido entra como exato; o resto continua "estimado".',
+        'Parcelas: se o texto traz "Parcela 3/12" (ou "3 de 12", "Prestação 3/12"), o app pergunta se gera também as parcelas seguintes (mesmo valor e dia, marcadas como estimadas) como uma série de parcelas do Prosperity, com os mesmos identificadores que o Prosperity usaria: reexportar não duplica.',
+        'Carnê em lote: no modo Selecionar, o botão "Prosperity" gera todas as contas dos documentos selecionados num arquivo só. Em lote entra apenas o que tem valor e vencimento confirmados pelo código; nada é deduzido do texto. Se todas forem parcelas do mesmo carnê, oferece agrupar como série.',
+        'Limites: testado contra vetores públicos, contra um oráculo independente (mais de 100 boletos gerados) e restaurando no Prosperity local; ainda sem amostras reais de todos os bancos e concessionárias. Boleto com valor em aberto (valor 0) deixa o valor para você digitar. O reinício do fator em 2025 é resolvido escolhendo a data mais próxima de hoje; um boleto vencido há mais de 12 anos seria lido errado.'
+      ] },
       { version: '1.57.0', items: [
         'Conta no Prosperity: em documentos com texto reconhecido, o botão "Conta no Prosperity" sugere valor (linha com "total") e vencimento, deixa você corrigir os dois e o nome, e gera um arquivo .json que o "Restaurar backup" do Prosperity já aceita. Elimina a redigitação de boletos e contas.',
         'O arquivo leva só nome, valor, vencimento e uma nota; nada de PDF nem de texto reconhecido. O valor entra como "estimado" (o Prosperity pede para confirmar ao pagar). Não usa rede, login nem servidor, e não exige mudança no Prosperity.',

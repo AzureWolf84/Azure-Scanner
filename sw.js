@@ -1,13 +1,13 @@
 /* Azure Scanner - service worker. VERSION precisa ser igual a version.js (conferido por build.py).
  * Chrome só instala uma nova versão do service worker quando este arquivo muda; por isso a
  * versão fica escrita aqui, e não importada de outro arquivo. */
-const VERSION = '1.57.0';
+const VERSION = '1.58.0';
 const CACHE = 'azure-scanner-app-' + VERSION;
 const SHARED = 'azure-scanner-share'; // arquivos recebidos pelo Compartilhar, até o app buscá-los
 const MODELS = 'azure-scanner-models'; // modelos de OCR/tradução/fórmulas (gerenciados pelo app)
 const SHELL = [
   './', './index.html', './styles.css', './version.js', './core.js', './crypt.js', './worker.js', './i18n.js', './ocr.js',
- './translate.js', './latex.js', './backup.js', './codes.js', './pii.js', './fields.js', './app.js', './manifest.json',
+ './translate.js', './latex.js', './backup.js', './codes.js', './boleto.js', './pii.js', './fields.js', './app.js', './manifest.json',
   './icon-192.png', './icon-512.png', './background.jpg', './title-band.webp',
   // motores pequenos (OCR, tradução e ONNX); os arquivos grandes (.wasm) entram no cache dos modelos
   // na primeira vez que são usados, e não são baixados de novo a cada versão do app
