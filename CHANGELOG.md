@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## 1.54.0
+- Política de segurança de conteúdo (CSP): o app só executa scripts da própria origem (sem eval e sem script embutido) e só se conecta às origens que já usava (Hugging Face e jsDelivr para modelos, GitHub para o modelo de fórmulas). Limita o estrago de uma eventual injeção de código, o que importa porque o app guarda CPF, CNPJ e notas fiscais.
+- No HTML único, cada script embutido é autorizado pelo hash SHA-256 na própria política, gerado pelo build.
+- Nada muda no uso. Se alguma função falhar depois desta versão, o console do navegador mostra "Refused to ..." com a origem bloqueada.
+
 ## 1.53.0
 - Planilha da biblioteca (CSV): em Configurações exporta todos os documentos; no modo Selecionar, só os marcados. Colunas: nome, pasta, etiquetas, datas, CNPJ, CPF, placa, valor total e chave da NF-e.
 - CNPJ e CPF só entram se os dígitos verificadores conferem; datas só se existem no calendário. O valor total é uma estimativa: só aparece quando há uma linha com "total" e um valor em reais.

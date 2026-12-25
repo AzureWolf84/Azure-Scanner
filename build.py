@@ -91,6 +91,16 @@ def write_bundle(path, version):
     html = html.replace('<body>', '<body>\n<script>window.AZURE_BUNDLE = true;</script>', 1)
     html = re.sub(r'<script src="([^"]+)"></script>', inline, html)
 
+    # CSP do HTML único: scripts embutidos só rodam se o hash SHA-256 constar da política
+    import hashlib, base64 as _b64
+    hashes = []
+    for m in re.finditer(r'<script>(.*?)</script>', html, re.S):
+        h = _b64.b64encode(hashlib.sha256(m.group(1).encode('utf-8')).digest()).decode('ascii')
+        hashes.append(f"'sha256-{h}'")
+    html, n = re.subn(r"script-src 'self'", lambda m: 'script-src ' + ' '.join(hashes), html, count=1)
+    if n != 1:
+        sys.exit('ERRO: CSP do modelo sem script-src para o HTML único')
+
     import base64
     def data_uri(name, mime):
         raw = open(os.path.join(ROOT, name), 'rb').read()

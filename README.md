@@ -66,7 +66,7 @@
 
 | Arquivo | Função |
 |---|---|
-| `index.html` | Estrutura das telas |
+| `index.html` | Estrutura das telas e política de segurança de conteúdo (CSP em `<meta>`) |
 | `styles.css` | Visual (tema Azul Abissal) |
 | `app.js` | Interface e fluxo de uso |
 | `core.js` | Processamento de imagem e geração do PDF |
@@ -115,7 +115,7 @@ python3 build.py <pasta-de-saida>
 
 ## Privacidade (LGPD)
 
-O app não coleta nem envia dados. Documentos, miniaturas e rascunhos ficam no armazenamento do próprio navegador. Quem gera ou distribui o app deve avaliar a conformidade com a LGPD antes de tratar documentos de terceiros.
+O app não coleta nem envia dados. Documentos, miniaturas e rascunhos ficam no armazenamento do próprio navegador. Uma CSP no `index.html` restringe scripts à própria origem e conexões a Hugging Face, jsDelivr e GitHub (só para baixar modelos). Quem gera ou distribui o app deve avaliar a conformidade com a LGPD antes de tratar documentos de terceiros.
 
 ---
 
