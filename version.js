@@ -4,9 +4,12 @@
 (function (root) {
   'use strict';
   const APP = {
-    version: '1.58.0',
-    build: '2026-12-25',
+    version: '1.59.0',
+    build: '2026-12-26',
     changelog: [
+      { version: '1.59.0', items: [
+        'Os 3 últimos documentos (nome, hora e páginas) podem aparecer no Azure Den, só com a sua permissão dada lá. Documentos de identidade ficam de fora e nada sai do aparelho.'
+      ] },
       { version: '1.58.0', items: [
         'Boleto lido pelo código: a linha digitável (47 dígitos, bancário; 48 dígitos, conta de luz/água/telefone/tributo), o código de barras (44) e o QR Pix são lidos e só valem se os dígitos verificadores (módulos 10 e 11) ou o CRC16 do Pix conferirem. Uma leitura de OCR com um dígito errado é descartada, nunca vira valor.',
         'Do boleto bancário saem valor e vencimento (fator de vencimento, incluindo o reinício do ciclo em 22/02/2025, com o fator 1000). Da conta de concessionária sai o valor (identificador 6 ou 8); o vencimento só entra quando o campo livre traz uma data AAAAMMDD plausível, porque o padrão não obriga a informá-la. Do Pix sai o valor.',
