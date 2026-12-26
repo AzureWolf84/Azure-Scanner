@@ -127,9 +127,19 @@
     folders.forEach((f) => { const o = document.createElement('option'); o.value = f; dl.appendChild(o); });
   }
 
+  /** Resumo para o Azure Den: até 2 KB neste navegador, só com a permissão dada no Den. Nada sai do aparelho. */
+  function resumoDen(docs) {
+    try {
+      if (!(localStorage.getItem('azure-den.resumo.ok') || '').split(' ').includes('scanner')) return;
+      const d = { total: docs.length, lista: [...docs].sort((a, b) => b.createdAt - a.createdAt).slice(0, 3).map((x) => [String(x.name).slice(0, 60), x.createdAt, x.pageCount]) };
+      const k = 'azure-den.resumo.scanner'; let s = JSON.stringify(d); if (!(localStorage.getItem(k) || '').endsWith(s + '}')) localStorage.setItem(k, `{"v":1,"em":${Date.now()},"dados":${s}}`);
+    } catch (e) { /* sem espaço ou sem acesso: o app segue igual */ }
+  }
+
   async function renderLibrary() {
     const docs = (await listDocs()).filter((d) => d.kind !== 'identity' && !d.deletedAt).sort((a, b) => b.createdAt - a.createdAt);
     state.lastDocs = docs;
+    resumoDen(docs);
     refreshFolderControls(docs);
 
     const term = cleanText($('#searchInput').value, 80).toLowerCase();
