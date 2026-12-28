@@ -89,6 +89,8 @@ def write_bundle(path, version):
 
     # marcador do modo HTML único: inserido no <body> do modelo, antes de qualquer código embutido
     html = html.replace('<body>', '<body>\n<script>window.AZURE_BUNDLE = true;</script>', 1)
+    # A ponte do Azure Den só existe no site publicado; o HTML único não a carrega.
+    html = re.sub(r'\s*<script src="/AzureHUB/shared/ponte\.js" defer></script>', '', html)
     html = re.sub(r'<script src="([^"]+)"></script>', inline, html)
 
     # CSP do HTML único: scripts embutidos só rodam se o hash SHA-256 constar da política

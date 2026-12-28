@@ -1,5 +1,8 @@
 # Histórico de versões
 
+## 1.60.0
+- Meus arquivos do Azure Den: ao escolher um arquivo, o app também oferece os guardados no Den; ao baixar, oferece guardar uma cópia lá. Tudo fica no aparelho.
+
 ## 1.59.0
 - Os 3 últimos documentos (nome, hora e páginas) podem aparecer no Azure Den, só com a sua permissão dada lá. Documentos de identidade ficam de fora e nada sai do aparelho.
 

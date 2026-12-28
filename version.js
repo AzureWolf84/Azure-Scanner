@@ -4,9 +4,12 @@
 (function (root) {
   'use strict';
   const APP = {
-    version: '1.59.0',
-    build: '2026-12-26',
+    version: '1.60.0',
+    build: '2026-12-27',
     changelog: [
+      { version: '1.60.0', items: [
+        'Meus arquivos do Azure Den: ao escolher um arquivo, o app também oferece os guardados no Den; ao baixar, oferece guardar uma cópia lá. Tudo fica no aparelho.'
+      ] },
       { version: '1.59.0', items: [
         'Os 3 últimos documentos (nome, hora e páginas) podem aparecer no Azure Den, só com a sua permissão dada lá. Documentos de identidade ficam de fora e nada sai do aparelho.'
       ] },
