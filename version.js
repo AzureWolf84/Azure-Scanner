@@ -4,9 +4,13 @@
 (function (root) {
   'use strict';
   const APP = {
-    version: '1.60.0',
-    build: '2026-12-27',
+    version: '1.60.1',
+    build: '2026-12-29',
     changelog: [
+      { version: '1.60.1', items: [
+        'OCR e leitura de códigos não travam mais o salvamento: se o motor de reconhecimento não inicia em 60 s, ou uma página passa do limite (40 s + 15 s por megapixel, no máximo 300 s), o app encerra o motor, salva o PDF sem texto e avisa. As páginas seguintes não esperam de novo.',
+        'A leitura de códigos de barras/QR devolve o controle ao navegador entre as tentativas e desiste de uma página após 25 s, em vez de congelar a tela.'
+      ] },
       { version: '1.60.0', items: [
         'Meus arquivos do Azure Den: ao escolher um arquivo, o app também oferece os guardados no Den; ao baixar, oferece guardar uma cópia lá. Tudo fica no aparelho.'
       ] },

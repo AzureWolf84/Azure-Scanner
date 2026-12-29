@@ -121,9 +121,20 @@
    * O idioma deve estar instalado no cache; o worker busca ./models/<lang>.traineddata.gz,
    * que o service worker entrega a partir do cache.
    */
+  /** Espera `p`, mas desiste depois de `ms`. O trabalho em si não é cancelado: quem chama encerra o worker. */
+  function withTimeout(p, ms, msg) {
+    let t;
+    const guard = new Promise((_, rej) => { t = setTimeout(() => { const e = new Error(msg); e.timeout = true; rej(e); }, ms); });
+    return Promise.race([p, guard]).finally(() => clearTimeout(t));
+  }
+  Ocr.withTimeout = withTimeout;
+  Ocr.START_TIMEOUT_MS = 60000;
+  /** Tempo máximo por página: 40 s fixos + 15 s por megapixel (foto de 12 MP = 220 s), no máximo 300 s. */
+  Ocr.pageTimeoutMs = (w, h) => Math.min(300000, 40000 + Math.round(((w || 0) * (h || 0)) / 1e6) * 15000);
+
   Ocr.openSession = async function (lang, Tess) {
     const T = Tess || await Ocr.loadEngine();
-    const worker = await T.createWorker(lang, 1, {
+    const starting = T.createWorker(lang, 1, {
       workerPath: absUrl('./worker.min.js'),
       corePath: absUrl('./'),
       langPath: absUrl('./models/'),
@@ -131,19 +142,26 @@
       cacheMethod: 'none',
       logger: () => {}
     });
+    let worker;
+    try { worker = await withTimeout(starting, Ocr.START_TIMEOUT_MS, 'O motor de OCR não iniciou a tempo'); }
+    catch (e) {
+      // se ele ainda terminar de subir depois do prazo, derruba o worker para não ficar processando em segundo plano
+      Promise.resolve(starting).then((w) => w && w.terminate && w.terminate()).catch(() => {});
+      throw e;
+    }
     let closed = false;
+    const stop = async () => { if (closed) return; closed = true; try { await worker.terminate(); } catch (e) { /* já encerrado */ } };
     return {
       async recognize(blob, w, h) {
         if (closed) throw new Error('Sessão de OCR já encerrada');
-        const { data } = await worker.recognize(blob);
+        let res;
+        try { res = await withTimeout(worker.recognize(blob), Ocr.pageTimeoutMs(w, h), 'O reconhecimento de texto demorou demais'); }
+        catch (e) { if (e && e.timeout) await stop(); throw e; } // worker preso: encerra, as páginas seguintes falham de imediato
+        const data = res.data;
         const raw = (data.words || []).map((x) => ({ text: x.text, bbox: x.bbox }));
         return { text: String(data.text || '').trim(), words: Core.normalizeOcrWords(raw, w, h) };
       },
-      async close() {
-        if (closed) return;
-        closed = true;
-        await worker.terminate();
-      }
+      async close() { await stop(); }
     };
   };
 
