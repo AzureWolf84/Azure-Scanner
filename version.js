@@ -5,7 +5,7 @@
   'use strict';
   const APP = {
     version: '1.58.1',
-    build: '2026-12-25',
+    build: '2026-12-29',
     changelog: [
       { version: '1.58.1', items: [
         'OCR e leitura de códigos não travam mais o salvamento: se o motor de reconhecimento não inicia em 60 s, ou uma página passa do limite (40 s + 15 s por megapixel, no máximo 300 s), o app encerra o motor, salva o PDF sem texto e avisa. As páginas seguintes não esperam de novo.',
