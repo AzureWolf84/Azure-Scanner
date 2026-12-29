@@ -4,9 +4,14 @@
 (function (root) {
   'use strict';
   const APP = {
-    version: '1.58.0',
+    version: '1.58.1',
     build: '2026-12-25',
     changelog: [
+      { version: '1.58.1', items: [
+        'OCR e leitura de códigos não travam mais o salvamento: se o motor de reconhecimento não inicia em 60 s, ou uma página passa do limite (40 s + 15 s por megapixel, no máximo 300 s), o app encerra o motor, salva o PDF sem texto e avisa. As páginas seguintes não esperam de novo.',
+        'A leitura de códigos de barras/QR devolve o controle ao navegador entre as tentativas e desiste de uma página após 25 s, em vez de congelar a tela.',
+        'Limite: a causa exata no seu aparelho não foi reproduzida (no Chrome de computador, com foto de 12 MP, o OCR terminou em segundos). A correção garante que o app nunca fique preso; se o OCR falhar sempre no celular, o motivo (memória, motor que não carrega) ainda precisa ser identificado.'
+      ] },
       { version: '1.58.0', items: [
         'Boleto lido pelo código: a linha digitável (47 dígitos, bancário; 48 dígitos, conta de luz/água/telefone/tributo), o código de barras (44) e o QR Pix são lidos e só valem se os dígitos verificadores (módulos 10 e 11) ou o CRC16 do Pix conferirem. Uma leitura de OCR com um dígito errado é descartada, nunca vira valor.',
         'Do boleto bancário saem valor e vencimento (fator de vencimento, incluindo o reinício do ciclo em 22/02/2025, com o fator 1000). Da conta de concessionária sai o valor (identificador 6 ou 8); o vencimento só entra quando o campo livre traz uma data AAAAMMDD plausível, porque o padrão não obriga a informá-la. Do Pix sai o valor.',

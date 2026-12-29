@@ -131,6 +131,7 @@
         // a página inteira e, se falhar, a faixa superior e a inferior (onde ficam os códigos de um DANFE/cupom)
         const bands = [[0, h], [0, Math.round(h * 0.45)], [Math.round(h * 0.55), h - Math.round(h * 0.55)]];
         for (const [y, hh] of bands) {
+          await new Promise((res) => setTimeout(res, 0)); // devolve o controle ao navegador entre as tentativas (a decodificação é síncrona)
           const r = zxingDecode(Z, cx.getImageData(0, y, w, hh));
           if (r) { out.push(r); break; }
         }
@@ -141,10 +142,14 @@
   };
 
   /** Examina as páginas (até MAX_PAGES) e devolve {nfe, codes}. Nunca lança: falha de leitura vira resultado vazio. */
+  Codes.PAGE_TIMEOUT_MS = 25000;
   Codes.scanPages = async (jpegList, ocrText) => {
     const all = [];
     for (let i = 0; i < Math.min(jpegList.length, Codes.MAX_PAGES); i++) {
-      try { all.push(...(await Codes.readImage(jpegList[i]))); } catch (e) { /* segue para a próxima página */ }
+      let t;
+      const limit = new Promise((_, rej) => { t = setTimeout(() => rej(new Error('leitura de códigos demorou demais')), Codes.PAGE_TIMEOUT_MS); });
+      try { all.push(...(await Promise.race([Codes.readImage(jpegList[i]), limit]))); } catch (e) { /* segue para a próxima página */ }
+      finally { clearTimeout(t); }
     }
     return Codes.summarize(all, ocrText);
   };
