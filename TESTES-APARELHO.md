@@ -60,3 +60,13 @@ Para cada item, anote o aparelho, a versão do app (Configurações) e o resulta
 - [ ] Ligar "Mostrar o botão de consulta oficial", tocar em "Consultar no Sinesp Cidadão": a placa é copiada e o app (ou a Play Store) abre.
 - [ ] Em modo avião, depois da primeira leitura: a leitura continua funcionando.
 - [ ] Exportar backup e restaurar em outro aparelho: as placas voltam.
+
+## Placas em tempo real (1.62.0)
+- [ ] "Ler em tempo real": a câmera abre em tela cheia e a moldura amarela acompanha a placa.
+- [ ] Confirma em 1 a 2 segundos parado na placa; moldura verde, vibração e bipe (e sem bipe com "Som" desligado).
+- [ ] "Usar esta placa" preenche o formulário; nada é salvo antes de tocar em Salvar.
+- [ ] "Continuar lendo" não confirma a mesma placa de novo logo em seguida; confirma outra placa.
+- [ ] Lanterna liga e desliga (se o aparelho tiver).
+- [ ] Sem placa por 1 minuto: pausa; um toque continua.
+- [ ] Sair do app com a câmera aberta: a câmera desliga (luz de câmera apaga); ao voltar, um toque religa.
+- [ ] 5 minutos seguidos lendo: anotar se o celular esquenta e quanto de bateria gastou.

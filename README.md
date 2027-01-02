@@ -31,7 +31,7 @@
 - Reconhecimento de texto (OCR) para pesquisar e copiar.
 
 **Placas de veículos**
-- Lê placas antigas (ABC-1234) e Mercosul (ABC1D23) pela câmera ou da galeria, no próprio aparelho.
+- Lê placas antigas (ABC-1234) e Mercosul (ABC1D23) por foto, da galeria ou em tempo real na câmera (confirma quando a leitura se repete), no próprio aparelho.
 - Registro com marca, modelo, ano, cor e observação digitados por você; busca, CSV e backup.
 - Botão opcional (desligado por padrão) que copia a placa e abre o app oficial e gratuito Sinesp Cidadão.
 

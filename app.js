@@ -32,7 +32,7 @@
   }
 
   function show(id) {
-    ['home', 'camera', 'review', 'tray', 'settings', 'plates'].forEach((v) => { $('#' + v).hidden = v !== id; });
+    ['home', 'camera', 'review', 'tray', 'settings', 'plates', 'plateLive'].forEach((v) => { $('#' + v).hidden = v !== id; });
   }
 
   function uid() {
@@ -2937,6 +2937,21 @@
     $('#btnPlateDelete').addEventListener('click', deletePlate);
     $('#plateSearch').addEventListener('input', renderPlateList);
     $('#btnPlatesCsv').addEventListener('click', exportPlatesCsv);
+    $('#btnPlateLive').addEventListener('click', startPlateLive);
+    $('#btnPlateLiveBack').addEventListener('click', () => stopPlateLive(true));
+    $('#btnPlateLiveUse').addEventListener('click', usePlateLive);
+    $('#btnPlateLiveMore').addEventListener('click', morePlateLive);
+    $('#btnPlateTorch').addEventListener('click', togglePlateTorch);
+    $('#btnPlateBeep').addEventListener('click', () => {
+      const on = !plateBeepOn();
+      localStorage.setItem(PLATE_BEEP_KEY, on ? 'on' : 'off');
+      $('#btnPlateBeep').setAttribute('aria-pressed', String(on));
+    });
+    $('#plateLiveStage').addEventListener('click', (e) => { if (!e.target.closest('button')) resumePlateLive(); });
+    document.addEventListener('visibilitychange', () => {
+      // app em segundo plano: desliga a câmera (bateria e privacidade); um toque ao voltar religa
+      if (document.hidden && plv.on) { pausePlateLive('plates.livePausedHidden'); stopPlateStream(); }
+    });
     $('#plateSinespToggle').addEventListener('change', (e) => {
       localStorage.setItem(PLATE_SINESP_KEY, e.target.checked ? 'on' : 'off');
       $('#btnPlateSinesp').hidden = !e.target.checked;
@@ -3493,6 +3508,7 @@
   }
 
   async function closePlates() {
+    stopPlateLive(false);
     show('home');
     renderLibrary();
     // libera a memória dos modelos (cerca de 60 MB no navegador); a próxima leitura carrega de novo
@@ -3744,6 +3760,219 @@
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
     toast(I18N.t('plates.csvDone', { n: list.length }));
+  }
+
+  /* ---------- Placas: leitura ao vivo pela câmera ---------- */
+  const PLATE_BEEP_KEY = 'azure-scanner.plateBeep';
+  const plv = { on: false, paused: false, stream: null, track: null, timer: 0, tracker: null, frame: null, lastSeen: 0, confirmed: null, busy: false };
+  const plateBeepOn = () => localStorage.getItem(PLATE_BEEP_KEY) !== 'off';
+
+  function plateLiveHint(key, vars) { $('#plateLiveHint').textContent = I18N.t(key, vars); }
+
+  async function startPlateLive() {
+    if (plv.on) return;
+    if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) { toast(I18N.t('plates.liveNoCam')); return; }
+    show('plateLive');
+    $('#plateLiveFound').hidden = true;
+    $('#btnPlateBeep').setAttribute('aria-pressed', String(plateBeepOn()));
+    plateLiveHint('plates.loading');
+    plv.on = true; plv.paused = false; plv.confirmed = null;
+    plv.tracker = Plate.createTracker();
+    try {
+      const rtP = getPlateRuntime();
+      plv.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+      if (!plv.on) { stopPlateStream(); return; } // fechou enquanto a câmera abria
+      plv.track = plv.stream.getVideoTracks()[0];
+      const caps = plv.track && plv.track.getCapabilities ? plv.track.getCapabilities() : {};
+      $('#btnPlateTorch').hidden = !caps.torch;
+      $('#btnPlateTorch').setAttribute('aria-pressed', 'false');
+      if (caps.focusMode && caps.focusMode.includes && caps.focusMode.includes('continuous')) plv.track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+      const v = $('#plateVideo');
+      v.srcObject = plv.stream;
+      await v.play().catch(() => {});
+      await rtP;
+      if (!plv.on) return;
+      plateLiveHint('plates.liveHint');
+      plv.lastSeen = Date.now();
+      schedulePlateTick(0);
+    } catch (e) {
+      const denied = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
+      plateLiveHint(denied ? 'plates.liveDenied' : 'plates.fail', { msg: (e && e.message) || String(e) });
+      stopPlateStream();
+    }
+  }
+
+  function stopPlateStream() {
+    clearTimeout(plv.timer); plv.timer = 0;
+    if (plv.stream) plv.stream.getTracks().forEach((t) => t.stop());
+    plv.stream = null; plv.track = null;
+    const v = $('#plateVideo');
+    if (v) v.srcObject = null;
+  }
+
+  function stopPlateLive(back) {
+    plv.on = false; plv.paused = false;
+    stopPlateStream();
+    clearPlateOverlay();
+    if (back) show('plates');
+  }
+
+  function schedulePlateTick(ms) {
+    clearTimeout(plv.timer);
+    plv.timer = setTimeout(plateTick, ms);
+  }
+
+  /** Quadro atual da câmera em RGBA, com o lado maior limitado a Plate.LIVE.FRAME_MAX. */
+  function grabPlateFrame() {
+    const v = $('#plateVideo');
+    const vw = v.videoWidth, vh = v.videoHeight;
+    if (!vw || !vh) return null;
+    const sc = Math.min(1, Plate.LIVE.FRAME_MAX / Math.max(vw, vh));
+    const w = Math.round(vw * sc), h = Math.round(vh * sc);
+    if (!plv.frame) plv.frame = document.createElement('canvas');
+    const c = plv.frame;
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(v, 0, 0, w, h);
+    const id = g.getImageData(0, 0, w, h);
+    return { canvas: c, img: { data: id.data, width: w, height: h } };
+  }
+
+  async function plateTick() {
+    if (!plv.on || plv.paused || plv.busy) return;
+    if (document.hidden) { pausePlateLive('plates.livePausedHidden'); return; }
+    const t0 = performance.now();
+    plv.busy = true;
+    let res = null, fr = null;
+    try {
+      fr = grabPlateFrame();
+      if (fr) {
+        const found = await Plate.read(plateRt, fr.img, { live: true });
+        if (!plv.on || plv.paused) return;
+        res = plv.tracker.push(found, Date.now());
+        drawPlateOverlay(res, fr.img.width, fr.img.height);
+        if (res.state !== 'searching') plv.lastSeen = Date.now();
+        if (res.state === 'candidate') plateLiveHint('plates.liveCand', { p: Plate.format(res.plate), n: res.hits, m: plv.tracker.opts.hits });
+        else if (res.state === 'searching') plateLiveHint('plates.liveHint');
+        if (res.state === 'confirmed') { onPlateConfirmed(res, fr.canvas); return; }
+      }
+    } catch (e) {
+      plateLiveHint('plates.fail', { msg: (e && e.message) || String(e) });
+      pausePlateLive(null);
+      return;
+    } finally { plv.busy = false; }
+    if (Date.now() - plv.lastSeen > Plate.LIVE.IDLE_MS) { pausePlateLive('plates.livePausedIdle'); return; }
+    schedulePlateTick(Plate.liveDelay(performance.now() - t0));
+  }
+
+  /** Pausa a análise (poupa bateria). Um toque na tela continua. */
+  function pausePlateLive(key) {
+    plv.paused = true;
+    clearTimeout(plv.timer);
+    clearPlateOverlay();
+    if (key) plateLiveHint(key);
+  }
+  function resumePlateLive() {
+    if (!plv.on || !plv.paused || plv.confirmed) return;
+    if (!plv.stream) { plv.on = false; startPlateLive(); return; }
+    plv.paused = false;
+    plv.lastSeen = Date.now();
+    plateLiveHint('plates.liveHint');
+    schedulePlateTick(0);
+  }
+
+  function clearPlateOverlay() {
+    const cv = $('#plateOverlay');
+    if (cv) cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
+  }
+
+  function drawPlateOverlay(res, fw, fh) {
+    const cv = $('#plateOverlay');
+    const dpr = window.devicePixelRatio || 1;
+    const cw = cv.clientWidth || window.innerWidth, ch = cv.clientHeight || window.innerHeight;
+    if (cv.width !== Math.round(cw * dpr) || cv.height !== Math.round(ch * dpr)) { cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr); }
+    const g = cv.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, cw, ch);
+    if (!res || !res.box) return;
+    const r = Plate.coverRect(res.box, fw, fh, cw, ch);
+    const color = res.state === 'confirmed' || res.state === 'seen' ? '#3ee07a' : '#ffd36b';
+    g.lineWidth = res.state === 'confirmed' ? 5 : 3;
+    g.strokeStyle = color;
+    g.strokeRect(r.x - 4, r.y - 4, r.w + 8, r.h + 8);
+    if (res.plate) {
+      const label = Plate.format(res.plate);
+      g.font = '700 20px system-ui, sans-serif';
+      const tw = g.measureText(label).width;
+      const ly = Math.max(4, r.y - 34);
+      g.fillStyle = 'rgba(0,0,0,.7)';
+      g.fillRect(r.x - 4, ly, tw + 16, 28);
+      g.fillStyle = color;
+      g.fillText(label, r.x + 4, ly + 21);
+    }
+  }
+
+  function plateConfirmFeedback() {
+    if (navigator.vibrate) navigator.vibrate([70, 50, 70]);
+    if (!plateBeepOn()) return;
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const o = ctx.createOscillator(), gn = ctx.createGain();
+      o.type = 'sine'; o.frequency.value = 1320;
+      gn.gain.setValueAtTime(0.0001, ctx.currentTime);
+      gn.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime + 0.02);
+      gn.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.18);
+      o.connect(gn); gn.connect(ctx.destination);
+      o.start(); o.stop(ctx.currentTime + 0.2);
+      o.onended = () => ctx.close();
+    } catch (e) { /* sem áudio: a vibração basta */ }
+  }
+
+  function onPlateConfirmed(res, frameCanvas) {
+    plv.paused = true;
+    clearTimeout(plv.timer);
+    // guarda uma cópia do quadro: o canvas de captura é reaproveitado no próximo quadro
+    const snap = document.createElement('canvas');
+    snap.width = frameCanvas.width; snap.height = frameCanvas.height;
+    snap.getContext('2d').drawImage(frameCanvas, 0, 0);
+    plv.confirmed = { res, snap };
+    plateConfirmFeedback();
+    $('#plateLiveText').textContent = Plate.format(res.plate);
+    const best = res.top.read.best;
+    const parts = [I18N.t(best.kind === 'antiga' ? 'plates.kindOld' : 'plates.kindMerc'), I18N.t('plates.liveSeen', { n: res.hits }), I18N.t('plates.conf', { n: Math.round(res.conf * 100) })];
+    $('#plateLiveMeta').textContent = parts.join(' · ');
+    $('#plateLiveFound').hidden = false;
+    plateLiveHint('plates.liveConfirmed');
+  }
+
+  function usePlateLive() {
+    const c = plv.confirmed;
+    stopPlateLive(true);
+    if (!c) return;
+    // a leitura confirmada vai para o resultado e o formulário; salvar continua sendo decisão sua
+    const top = Object.assign({}, c.res.top);
+    top.read = Object.assign({}, top.read, { best: top.read.options.find((o) => o.plate === c.res.plate) || top.read.best });
+    showPlateResult(c.snap, [top]);
+    plv.confirmed = null;
+    $('#plateStatus').textContent = '';
+    $('#vpPlate').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  function morePlateLive() {
+    plv.confirmed = null;
+    $('#plateLiveFound').hidden = true;
+    plv.tracker.reset(true); // a mesma placa não é confirmada de novo logo em seguida
+    plv.paused = false;
+    plv.lastSeen = Date.now();
+    plateLiveHint('plates.liveHint');
+    schedulePlateTick(0);
+  }
+
+  async function togglePlateTorch() {
+    if (!plv.track) return;
+    const b = $('#btnPlateTorch'), on = b.getAttribute('aria-pressed') !== 'true';
+    try { await plv.track.applyConstraints({ advanced: [{ torch: on }] }); b.setAttribute('aria-pressed', String(on)); }
+    catch (e) { toast(I18N.t('camera.unsupported')); }
   }
 
   /* ---------- Configurações e idioma ---------- */

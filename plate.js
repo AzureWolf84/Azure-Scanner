@@ -343,17 +343,18 @@
    * Sem detecção na foto inteira, procura no centro ampliado; sem detecção ainda, trata a imagem inteira como a placa
    * quando o formato lembra uma placa recortada.
    */
-  Plate.read = async (rt, img) => {
+  Plate.read = async (rt, img, opts) => {
+    const live = !!(opts && opts.live); // câmera ao vivo: uma detecção por quadro, sem as buscas extras
     let boxes = await detect(rt, img);
-    if (!boxes.length) {
+    if (!boxes.length && !live) {
       // placa pequena no meio da foto: procura de novo só no centro (metade da largura e da altura), ampliado
       const ox = img.width / 4, oy = img.height / 4;
       const center = Plate.crop(img, ox, oy, ox + img.width / 2, oy + img.height / 2);
       boxes = (await detect(rt, center)).map((b) => ({ x0: b.x0 + ox, y0: b.y0 + oy, x1: b.x1 + ox, y1: b.y1 + oy, score: b.score }));
     }
     const found = [];
-    for (const b of boxes.slice(0, 4)) found.push({ box: b, score: b.score, read: await Plate.readCrop(rt, img, b) });
-    if (!found.length) {
+    for (const b of boxes.slice(0, live ? 2 : 4)) found.push({ box: b, score: b.score, read: await Plate.readCrop(rt, img, b) });
+    if (!found.length && !live) {
       const ar = img.width / img.height;
       if (ar >= 1.4 && ar <= 5.5) {
         const b = { x0: 0, y0: 0, x1: img.width, y1: img.height, score: 0 };
@@ -361,6 +362,70 @@
       }
     }
     return found.sort((a, b) => b.read.best.conf - a.read.best.conf);
+  };
+
+  /* ------------------------------------------------------------------ leitura ao vivo (câmera) */
+
+  /** Limites da leitura ao vivo: poupam bateria e evitam aquecer o celular. */
+  Plate.LIVE = {
+    FPS: 3,            // no máximo 3 quadros analisados por segundo
+    MIN_GAP_MS: 150,   // folga mínima entre duas análises, mesmo se a análise for lenta
+    FRAME_MAX: 1280,   // lado maior do quadro analisado (px)
+    IDLE_MS: 60000     // sem placa por 1 minuto: pausa a análise
+  };
+
+  /** Espera antes da próxima análise, descontando o tempo que a análise levou. */
+  Plate.liveDelay = (elapsedMs, fps, minGap) => {
+    const f = fps || Plate.LIVE.FPS, g = minGap == null ? Plate.LIVE.MIN_GAP_MS : minGap;
+    return Math.max(g, Math.round(1000 / f - (elapsedMs || 0)));
+  };
+
+  /**
+   * Confirmação por repetição: a placa só é confirmada quando a mesma leitura aparece em `hits` dos
+   * últimos `window` quadros analisados, cada uma com confiança mínima. Depois de confirmar, a mesma
+   * placa fica em espera por `cooldownMs` (não confirma de novo enquanto a câmera continua nela).
+   * push(found, agora) recebe o resultado de Plate.read e devolve
+   * { state: 'searching' | 'candidate' | 'confirmed' | 'seen', plate, hits, conf, top }.
+   */
+  Plate.createTracker = (opts) => {
+    const o = Object.assign({ window: 6, hits: 3, minConf: 0.5, minScore: 0.35, cooldownMs: 5000 }, opts || {});
+    let hist = [], last = null;
+    return {
+      opts: o,
+      push(found, now) {
+        const t = now == null ? Date.now() : now;
+        const top = (found || []).find((f) => f && f.read && f.read.best && f.read.best.conf >= o.minConf && (f.whole || f.score >= o.minScore)) || null;
+        const p = top ? top.read.best.plate : null;
+        hist.push({ p, conf: top ? top.read.best.conf : 0 });
+        if (hist.length > o.window) hist.shift();
+        const count = {};
+        for (const h of hist) if (h.p) count[h.p] = (count[h.p] || 0) + 1;
+        let cand = null, n = 0;
+        for (const k of Object.keys(count)) if (count[k] > n || (count[k] === n && k === p)) { cand = k; n = count[k]; }
+        const box = top && top.box;
+        if (!cand) return { state: 'searching', plate: null, hits: 0, conf: 0, top: null };
+        const confs = hist.filter((h) => h.p === cand).map((h) => h.conf);
+        const conf = confs.reduce((a, b) => a + b, 0) / confs.length;
+        const candTop = top && p === cand ? top : null;
+        if (last && last.plate === cand && t - last.at < o.cooldownMs) {
+          last.at = t; // continua vendo a mesma placa: renova a espera
+          return { state: 'seen', plate: cand, hits: n, conf, top: candTop, box };
+        }
+        if (n >= o.hits && candTop) {
+          last = { plate: cand, at: t };
+          hist = [];
+          return { state: 'confirmed', plate: cand, hits: n, conf, top: candTop, box };
+        }
+        return { state: 'candidate', plate: cand, hits: n, conf, top: candTop, box };
+      },
+      reset(keepCooldown) { hist = []; if (!keepCooldown) last = null; }
+    };
+  };
+
+  /** Caixa da foto analisada -> retângulo na tela, para um vídeo exibido com object-fit: cover. */
+  Plate.coverRect = (box, vw, vh, cw, ch) => {
+    const s = Math.max(cw / vw, ch / vh), ox = (cw - vw * s) / 2, oy = (ch - vh * s) / 2;
+    return { x: box.x0 * s + ox, y: box.y0 * s + oy, w: (box.x1 - box.x0) * s, h: (box.y1 - box.y0) * s };
   };
 
   /* ------------------------------------------------------------------ registro de placas */

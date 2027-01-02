@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## 1.62.0
+- Placas em tempo real: em "Placas de veículos", o botão "Ler em tempo real" abre a câmera e reconhece a placa direto na imagem, sem tirar foto. Tudo no aparelho, sem internet.
+- A placa só é confirmada quando a mesma leitura se repete em 3 dos últimos 6 quadros analisados, cada uma com confiança mínima. Enquanto lê, a placa ganha uma moldura amarela com a leitura e a contagem; ao confirmar, a moldura fica verde, o celular vibra e toca um bipe curto (o som pode ser desligado no botão "Som").
+- Nada é salvo sozinho: "Usar esta placa" leva a leitura e o recorte para o formulário, onde você confere e salva marca, modelo, ano e cor; "Continuar lendo" segue para a próxima placa, sem confirmar a mesma de novo por 5 segundos.
+- Bateria e aquecimento: no máximo 3 quadros analisados por segundo (menos se o aparelho for mais lento), quadro reduzido para 1280 px, uma só busca por quadro, pausa automática depois de 1 minuto sem placa e câmera desligada quando o app vai para segundo plano. Um toque na tela continua. Botão de lanterna quando a câmera tem.
+- Limites: testado em navegador simulado com a câmera trocada por fotos de teste (confirmou a placa certa em 3 quadros e pausou sem placa); ainda não testado no celular. A análise roda na tela principal, então toques podem responder com pequeno atraso enquanto a câmera está aberta.
+
 ## 1.61.0
 - Leitura de placas de veículos: novo botão "Ler placa de veículo" na tela inicial. Fotografe ou escolha uma foto da galeria; o app acha a placa e lê os caracteres no próprio aparelho, sem internet (detector YOLOv9 do open-image-models e leitor fast-plate-ocr, ambos MIT, rodando no ONNX Runtime que já vai com o app).
 - Placas antigas (ABC-1234) e Mercosul (ABC1D23): a leitura escolhe letra ou número conforme a posição de cada formato, usando a probabilidade do próprio modelo (corrige O/0, I/1, B/8, S/5, Z/2). A faixa azul "BRASIL" na foto confirma o formato Mercosul quando os caracteres são ambíguos. Mostra a confiança, leituras alternativas e o equivalente no outro formato (regra oficial: 2º número vira letra, 0=A ... 9=J).

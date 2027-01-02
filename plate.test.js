@@ -117,6 +117,37 @@ function solid(w, h, rgb) { const d = new Uint8ClampedArray(w * h * 4); for (let
   ok(notices.includes(want['plate-det.onnx']) && notices.includes(want['plate-ocr.onnx']), 'avisos de terceiros citam os modelos');
 }
 
+// 8) Leitura ao vivo: confirmação por repetição, ritmo das análises e moldura na tela
+{
+  const f = (plate, conf, score) => [{ box: { x0: 10, y0: 20, x1: 110, y1: 50 }, score: score == null ? 0.9 : score, read: { best: { plate, conf, kind: 'mercosul' }, options: [] } }];
+  const tr = Plate.createTracker({ window: 6, hits: 3, minConf: 0.5, cooldownMs: 5000 });
+  ok(tr.push([], 0).state === 'searching', 'sem placa: procurando');
+  ok(tr.push(f('ABC1D23', 0.9), 100).state === 'candidate', '1ª leitura: candidata');
+  ok(tr.push(f('ABC1D28', 0.7), 200).state === 'candidate', 'leitura diferente não confirma');
+  const c2 = tr.push(f('ABC1D23', 0.8), 300);
+  ok(c2.state === 'candidate' && c2.hits === 2 && c2.plate === 'ABC1D23', '2 de 3');
+  const c3 = tr.push(f('ABC1D23', 0.95), 400);
+  ok(c3.state === 'confirmed' && c3.plate === 'ABC1D23' && c3.hits === 3 && Math.abs(c3.conf - (0.9 + 0.8 + 0.95) / 3) < 1e-9, 'confirma na 3ª repetição, com a confiança média');
+  ok(tr.push(f('ABC1D23', 0.9), 500).state === 'seen', 'mesma placa em espera não confirma de novo');
+  ok(tr.push(f('KLM2B45', 0.9), 600).state === 'candidate', 'outra placa recomeça a contagem');
+  const t2 = Plate.createTracker({ hits: 3, cooldownMs: 1000 });
+  [0, 1, 2].forEach((i) => t2.push(f('XYZ9A87', 0.9), i));
+  ok(t2.push(f('XYZ9A87', 0.9), 5000).state === 'candidate', 'espera vencida: pode ler de novo');
+  const t3 = Plate.createTracker({ hits: 3 });
+  [0, 1, 2, 3].forEach((i) => t3.push(f('QWE1R23', 0.3), i));
+  ok(t3.push(f('QWE1R23', 0.3), 5).state === 'searching', 'confiança baixa nunca confirma');
+  const t4 = Plate.createTracker({ hits: 3, minScore: 0.35 });
+  [0, 1, 2].forEach((i) => t4.push(f('QWE1R23', 0.9, 0.1), i));
+  ok(t4.push(f('QWE1R23', 0.9, 0.1), 5).state === 'searching', 'detecção fraca nunca confirma');
+  const t5 = Plate.createTracker({ window: 4, hits: 3 });
+  t5.push(f('AAA1A11', 0.9), 0); t5.push([], 1); t5.push([], 2); t5.push([], 3);
+  ok(t5.push(f('AAA1A11', 0.9), 4).hits === 1, 'leituras antigas saem da janela');
+  ok(Plate.liveDelay(100, 3, 150) === 233 && Plate.liveDelay(500, 3, 150) === 150, 'no máximo 3 análises por segundo, com folga mínima');
+  ok(Plate.LIVE.FPS <= 3 && Plate.LIVE.IDLE_MS >= 30000, 'limites de bateria');
+  const r = Plate.coverRect({ x0: 640, y0: 360, x1: 960, y1: 450 }, 1280, 720, 400, 800);
+  ok(Math.abs(r.x - (640 * 800 / 720 - (1280 * 800 / 720 - 400) / 2)) < 1e-6 && Math.abs(r.w - 320 * 800 / 720) < 1e-6 && r.y === 400, 'moldura acompanha o vídeo em tela cheia (cover)');
+}
+
 (async () => {
   // 7) Backup: as placas vão no manifesto e voltam na restauração; backup sem placas continua igual
   {
@@ -142,6 +173,9 @@ function solid(w, h, rgb) { const d = new Uint8ClampedArray(w * h * 4); for (let
     // o teste de ponta a ponta com fotos fica no roteiro de testes (TESTES-APARELHO.md). Aqui só conferimos que roda.
     const r = await Plate.read(rt, solid(640, 480, [128, 128, 128]));
     ok(Array.isArray(r), 'modelos carregam e rodam no ONNX Runtime 1.14');
+    let dets = 0; const det0 = rt.det.run.bind(rt.det); rt.det.run = (x) => { dets++; return det0(x); };
+    await Plate.read(rt, solid(640, 480, [128, 128, 128]), { live: true });
+    ok(dets === 1, 'ao vivo: uma só detecção por quadro, sem buscas extras');
   }
   console.log('Testes de placas: ' + passes + ' aprovados, ' + fails + ' falhas');
   if (fails) process.exitCode = 1;

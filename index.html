@@ -85,6 +85,7 @@
         <input id="plateCamInput" type="file" accept="image/*" capture="environment" hidden>
         <label class="secondary" for="plateGalInput" data-i18n="plates.gallery">Escolher da galeria</label>
         <input id="plateGalInput" type="file" accept="image/*" hidden>
+        <button id="btnPlateLive" class="primary" type="button" data-i18n="plates.live">Ler em tempo real</button>
       </div>
       <p id="plateStatus" class="hint" aria-live="polite"></p>
       <div id="plateResult" class="plate-result" hidden>
@@ -121,6 +122,29 @@
       <ul id="plateList" class="library"></ul>
       <div class="actions">
         <button id="btnPlatesCsv" class="secondary" type="button" data-i18n="plates.csv">Exportar placas (CSV)</button>
+      </div>
+    </section>
+
+    <!-- Placas: leitura ao vivo pela câmera -->
+    <section id="plateLive" class="view cam-full" hidden>
+      <div id="plateLiveStage" class="cam-stage">
+        <video id="plateVideo" playsinline muted autoplay></video>
+        <canvas id="plateOverlay" class="live-overlay" aria-hidden="true"></canvas>
+        <div class="cam-top">
+          <button id="btnPlateLiveBack" class="cam-icon" type="button" aria-label="Voltar" data-i18n-attr="aria-label:btn.back"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
+          <span class="cam-spacer" aria-hidden="true"></span>
+          <button id="btnPlateTorch" class="cam-pill" type="button" aria-pressed="false" data-i18n="plates.torch" hidden>Lanterna</button>
+          <button id="btnPlateBeep" class="cam-pill" type="button" aria-pressed="true" data-i18n="plates.beep">Som</button>
+        </div>
+        <p id="plateLiveHint" class="cam-hint" aria-live="polite" data-i18n="plates.liveHint">Aponte para a placa. A leitura é confirmada quando se repete em alguns quadros.</p>
+        <div id="plateLiveFound" class="plate-live-found" hidden>
+          <div id="plateLiveText" class="plate-big"></div>
+          <p id="plateLiveMeta" class="hint"></p>
+          <div class="actions">
+            <button id="btnPlateLiveUse" class="primary" type="button" data-i18n="plates.liveUse">Usar esta placa</button>
+            <button id="btnPlateLiveMore" class="secondary" type="button" data-i18n="plates.liveMore">Continuar lendo</button>
+          </div>
+        </div>
       </div>
     </section>
 
