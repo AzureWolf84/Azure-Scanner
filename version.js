@@ -4,9 +4,16 @@
 (function (root) {
   'use strict';
   const APP = {
-    version: '1.60.1',
-    build: '2026-12-29',
+    version: '1.61.0',
+    build: '2027-01-02',
     changelog: [
+      { version: '1.61.0', items: [
+        'Leitura de placas de veículos: novo botão "Ler placa de veículo" na tela inicial. Fotografe ou escolha uma foto da galeria; o app acha a placa e lê os caracteres no próprio aparelho, sem internet (detector YOLOv9 do open-image-models e leitor fast-plate-ocr, ambos MIT, rodando no ONNX Runtime que já vai com o app).',
+        'Placas antigas (ABC-1234) e Mercosul (ABC1D23): a leitura escolhe letra ou número conforme a posição de cada formato, usando a probabilidade do próprio modelo (corrige O/0, I/1, B/8, S/5, Z/2). A faixa azul "BRASIL" na foto confirma o formato Mercosul quando os caracteres são ambíguos. Mostra a confiança, leituras alternativas e o equivalente no outro formato (regra oficial: 2º número vira letra, 0=A ... 9=J).',
+        'Registro de placas: salve marca, modelo, ano, cor e uma observação digitados por você, com a miniatura da placa. Busca por placa (em qualquer dos dois formatos), marca, modelo ou cor, e planilha CSV. As placas entram no backup (ZIP ou .azb) e na restauração, sem sobrescrever as que já estão no aparelho.',
+        'Consulta oficial opcional (desligada por padrão): o botão "Consultar no Sinesp Cidadão" copia a placa e abre o app gratuito do governo, onde você vê marca, modelo, ano e cor. O Azure Scanner não envia nada; não há API paga nem consulta automática.',
+        'Limites: testado com 80 fotos sintéticas em dois lotes (placas desenhadas em foto real de carro e em fundos, com inclinação, desfoque e compressão), 80 de 80 lidas certas; ainda sem fotos reais de placas brasileiras nem teste no celular. Os modelos somam cerca de 13 MB, baixados uma vez e guardados para uso offline. Não funciona no HTML único.'
+      ] },
       { version: '1.60.1', items: [
         'OCR e leitura de códigos não travam mais o salvamento: se o motor de reconhecimento não inicia em 60 s, ou uma página passa do limite (40 s + 15 s por megapixel, no máximo 300 s), o app encerra o motor, salva o PDF sem texto e avisa. As páginas seguintes não esperam de novo.',
         'A leitura de códigos de barras/QR devolve o controle ao navegador entre as tentativas e desiste de uma página após 25 s, em vez de congelar a tela.'

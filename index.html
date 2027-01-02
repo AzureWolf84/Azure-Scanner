@@ -46,6 +46,7 @@
       <div class="actions">
         <label class="secondary" for="importInput" data-i18n="btn.import">Importar imagem</label>
         <input id="importInput" type="file" accept="image/*" multiple hidden>
+        <button id="btnPlates" class="secondary" type="button" data-i18n="plates.open">Ler placa de veículo</button>
       </div>
       <div class="toolbar">
         <input id="searchInput" type="search" data-i18n-attr="placeholder:home.search" aria-label="Buscar documentos">
@@ -70,6 +71,57 @@
         <button id="btnBulkCancel" class="secondary small" type="button" data-i18n="btn.cancel">Cancelar</button>
       </div>
       <ul id="library" class="library"></ul>
+    </section>
+
+    <!-- Placas de veículos -->
+    <section id="plates" class="view" hidden>
+      <div class="actions">
+        <button id="btnPlatesBack" class="secondary" type="button" data-i18n="settings.back">Voltar</button>
+      </div>
+      <h2 data-i18n="plates.title">Placas de veículos</h2>
+      <p class="hint" data-i18n="plates.hint">Lê placas antigas (ABC-1234) e Mercosul (ABC1D23) na foto, no próprio aparelho, sem internet.</p>
+      <div class="actions">
+        <label class="primary" for="plateCamInput" data-i18n="plates.camera">Fotografar placa</label>
+        <input id="plateCamInput" type="file" accept="image/*" capture="environment" hidden>
+        <label class="secondary" for="plateGalInput" data-i18n="plates.gallery">Escolher da galeria</label>
+        <input id="plateGalInput" type="file" accept="image/*" hidden>
+      </div>
+      <p id="plateStatus" class="hint" aria-live="polite"></p>
+      <div id="plateResult" class="plate-result" hidden>
+        <canvas id="plateCrop" class="plate-crop" width="320" height="100"></canvas>
+        <div id="plateBig" class="plate-big"></div>
+        <p id="plateMeta" class="hint"></p>
+        <div id="plateAlts" class="plate-alts"></div>
+      </div>
+      <form id="plateForm" class="plate-form" autocomplete="off">
+        <label class="field"><span data-i18n="plates.plate">Placa</span>
+          <input id="vpPlate" type="text" maxlength="9" autocapitalize="characters" spellcheck="false" inputmode="text"></label>
+        <p id="vpPlateHint" class="hint" aria-live="polite"></p>
+        <div class="actions">
+          <button id="btnPlateCopy" class="secondary" type="button" data-i18n="plates.copy">Copiar placa</button>
+          <button id="btnPlateSinesp" class="secondary" type="button" data-i18n="plates.sinesp" hidden>Consultar no Sinesp Cidadão</button>
+        </div>
+        <label class="field"><span data-i18n="plates.marca">Marca</span><input id="vpMarca" type="text" maxlength="40"></label>
+        <label class="field"><span data-i18n="plates.modelo">Modelo</span><input id="vpModelo" type="text" maxlength="60"></label>
+        <label class="field"><span data-i18n="plates.ano">Ano</span><input id="vpAno" type="text" maxlength="9" inputmode="numeric" data-i18n-attr="placeholder:plates.anoPh"></label>
+        <label class="field"><span data-i18n="plates.cor">Cor</span><input id="vpCor" type="text" maxlength="30"></label>
+        <label class="field"><span data-i18n="plates.nota">Observação</span><input id="vpNota" type="text" maxlength="300"></label>
+        <div class="actions">
+          <button id="btnPlateSave" class="primary" type="submit" data-i18n="btn.save">Salvar</button>
+          <button id="btnPlateClear" class="ghost" type="button" data-i18n="plates.clear">Limpar</button>
+          <button id="btnPlateDelete" class="secondary danger" type="button" data-i18n="plates.delete" hidden>Excluir</button>
+        </div>
+      </form>
+      <label class="radio toggle"><input id="plateSinespToggle" type="checkbox"> <span data-i18n="plates.sinespToggle">Mostrar o botão de consulta oficial (Sinesp Cidadão)</span></label>
+      <p class="hint" data-i18n="plates.sinespHint">O botão copia a placa e abre o app oficial e gratuito do governo, onde você toca em Veículos, cola a placa e vê marca, modelo, ano e cor. Se o app não estiver instalado, abre a página dele na Play Store. O Azure Scanner não envia nada: a consulta é feita por você no app do governo.</p>
+      <h2 data-i18n="plates.saved">Placas salvas</h2>
+      <div class="toolbar">
+        <input id="plateSearch" type="search" data-i18n-attr="placeholder:plates.search" aria-label="Buscar placas">
+      </div>
+      <ul id="plateList" class="library"></ul>
+      <div class="actions">
+        <button id="btnPlatesCsv" class="secondary" type="button" data-i18n="plates.csv">Exportar placas (CSV)</button>
+      </div>
     </section>
 
     <!-- Configurações -->
@@ -142,7 +194,7 @@
       <h3 data-i18n="settings.changelog">Histórico de versões</h3>
       <div id="changelog" class="changelog"></div>
       <p class="hint" data-i18n="settings.privacy">Seus documentos ficam somente neste aparelho. Nenhum dado é enviado a servidores.</p>
-      <p class="hint" data-i18n="settings.license">Modelos: Tesseract.js (Apache-2.0), Opus-MT (CC-BY-4.0), pix2tex (MIT).</p>
+      <p class="hint" data-i18n="settings.license">Modelos: Tesseract.js (Apache-2.0), Opus-MT (CC-BY-4.0), pix2tex (MIT), open-image-models e fast-plate-ocr (MIT).</p>
     </section>
 
     <!-- Câmera: modelo 1 (preview total, controles mínimos) -->
@@ -435,6 +487,7 @@
   <script src="boleto.js"></script>
   <script src="pii.js"></script>
   <script src="fields.js"></script>
+  <script src="plate.js"></script>
   <script src="ocr.js"></script>
   <script src="translate.js"></script>
   <script src="latex.js"></script>

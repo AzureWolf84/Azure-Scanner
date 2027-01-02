@@ -33,3 +33,13 @@ Modelo de fórmulas em LaTeX (baixado quando o usuário toca em "Baixar" em Fór
   Fontes de download, conferidas por SHA-256: huggingface.co/inYourOwnBrowser/rapid-latex-ocr-onnx (cópia sem alteração)
   e github.com/RapidAI/RapidLaTeXOCR (release v0.0.0). O código de pré e pós-processamento (latex.js) é uma reescrita em
   JavaScript do pacote rapid_latex_ocr 0.0.9 (MIT).
+
+Modelos de leitura de placas de veículos (publicados com o app, rodam no aparelho)
+  plate-det.onnx: yolo-v9-t-512-license-plate-end2end, do projeto open-image-models (ankandrew), licença MIT,
+  Copyright (c) 2024 ankandrew - https://github.com/ankandrew/open-image-models (release "assets", arquivo sem alteração).
+  Arquitetura YOLOv9 (Wang, Yeh e Liao, 2024).
+  plate-ocr.onnx: cct-s-v2-global-model, do projeto fast-plate-ocr (ankandrew), licença MIT, Copyright (c) 2024 ankandrew -
+  https://github.com/ankandrew/fast-plate-ocr (release "arg-plates", arquivo cct_s_v2_global.onnx sem alteração).
+  O pré e pós-processamento (plate.js) é uma reescrita em JavaScript dos pacotes open-image-models 0.6.0 e fast-plate-ocr 1.1.0.
+  SHA-256: plate-det.onnx 746fdd358ec110418775d7c9d8d07910d48b1a21471f92bf4421f6510d6daade
+           plate-ocr.onnx 384bbbd2cea3ef54761d3df70822ef3a349ee1a112aeafddbe0e3ba06bc6e47b

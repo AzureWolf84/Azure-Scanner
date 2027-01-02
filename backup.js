@@ -239,6 +239,8 @@
       format: Backup.FORMAT, app: 'Azure Scanner', appVersion: opts.appVersion || '',
       createdAt: new Date(opts.now || Date.now()).toISOString(), encrypted: !!opts.encrypted, count: entries.length, docs: entries
     };
+    // placas de veículos salvas (texto digitado e miniatura do recorte); versões antigas ignoram este campo
+    if (Array.isArray(opts.plates) && opts.plates.length) manifest.plates = opts.plates.slice(0, 5000);
     files.push({ name: 'dados.json', data: enc.encode(JSON.stringify(legacy, null, 2)) });
     files.push({ name: Backup.DIR + Backup.MANIFEST, data: enc.encode(JSON.stringify(manifest, null, 2)) });
     return { files, manifest };
@@ -266,7 +268,8 @@
     try { manifest = JSON.parse(new TextDecoder().decode(mdata)); } catch (e) { throw new Error('Manifesto do backup ilegível.'); }
     if (!manifest || manifest.format !== Backup.FORMAT || !Array.isArray(manifest.docs)) throw new Error('Backup de formato desconhecido (versão mais nova do app?).');
     if (manifest.docs.length > Backup.MAX_DOCS) throw new Error('Backup grande demais.');
-    const out = { docs: [], skipped: [], existing: 0, total: manifest.docs.length, legacy: false };
+    const out = { docs: [], skipped: [], existing: 0, total: manifest.docs.length, legacy: false,
+      plates: Array.isArray(manifest.plates) ? manifest.plates.slice(0, 5000) : [] }; // o app valida cada placa antes de gravar
     const seen = new Set();
     for (const e of manifest.docs) {
       const label = (e && isStr(e.name, 200) && e.name) || '(sem nome)';

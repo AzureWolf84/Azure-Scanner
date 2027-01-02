@@ -50,3 +50,13 @@ Para cada item, anote o aparelho, a versão do app (Configurações) e o resulta
 - [ ] Fotografar uma fórmula impressa, abrir Ajustes de revisão > Extrair fórmula (LaTeX): o texto aparece em poucos segundos e "Copiar LaTeX" copia.
 - [ ] Em modo avião, a extração de fórmula continua funcionando.
 - [ ] Em aparelho com pouca memória, o app não recarrega a página durante a extração (se recarregar, anote o modelo do aparelho).
+
+## Placas de veículos (1.61.0)
+- [ ] "Ler placa de veículo" > "Fotografar placa": a câmera do sistema abre e a placa é lida (antiga e Mercosul).
+- [ ] "Escolher da galeria": foto de carro estacionado, de frente e de trás, de dia e à noite.
+- [ ] Placa Mercosul com I, O, B ou S na 5ª posição: o resultado usa letra (faixa azul confirma).
+- [ ] Placa de moto (duas linhas): anotar se lê certo.
+- [ ] Salvar com marca, modelo, ano e cor; fechar o app, abrir de novo e conferir a lista.
+- [ ] Ligar "Mostrar o botão de consulta oficial", tocar em "Consultar no Sinesp Cidadão": a placa é copiada e o app (ou a Play Store) abre.
+- [ ] Em modo avião, depois da primeira leitura: a leitura continua funcionando.
+- [ ] Exportar backup e restaurar em outro aparelho: as placas voltam.

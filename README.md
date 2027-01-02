@@ -30,6 +30,11 @@
 - Impressão das páginas tratadas, direto do app.
 - Reconhecimento de texto (OCR) para pesquisar e copiar.
 
+**Placas de veículos**
+- Lê placas antigas (ABC-1234) e Mercosul (ABC1D23) pela câmera ou da galeria, no próprio aparelho.
+- Registro com marca, modelo, ano, cor e observação digitados por você; busca, CSV e backup.
+- Botão opcional (desligado por padrão) que copia a placa e abre o app oficial e gratuito Sinesp Cidadão.
+
 **Biblioteca**
 - Pastas, etiquetas, busca por nome, pasta ou etiqueta.
 - Seleção múltipla para organizar, juntar documentos ou enviar para a lixeira; Dividir um documento por intervalos de páginas.
@@ -78,6 +83,8 @@
 | `latex.js` | Extração de fórmulas em LaTeX |
 | `backup.js` | Backup com SHA-256, cifra opcional com senha (AES-256-GCM) e restauração |
 | `codes.js` | Códigos de barras/QR e chave da NF-e |
+| `plate.js` | Leitura de placas de veículos (antiga e Mercosul) e registro das placas |
+| `plate-det.onnx`, `plate-ocr.onnx` | Modelos de detecção e leitura de placas (MIT) |
 | `boleto.js` | Boleto bancário (linha digitável/barras), conta de concessionária e QR Pix, com validação por dígitos verificadores e CRC16 |
 | `fields.js` | Extração de campos (CNPJ, CPF, datas, total, placa), vencimentos, exportação CSV, calendário .ics e arquivo de contas e parcelas para o Prosperity |
 | `pii.js` | Detecção de CPF, CNPJ e placas para a tarja de dados pessoais |

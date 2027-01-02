@@ -797,3 +797,18 @@ label.pulse { animation: shortcutPulse 0.9s ease-in-out 4; }
 .redact-list { list-style: none; margin: 0.5rem 0; padding: 0; max-height: 40vh; overflow: auto; }
 .redact-list li { padding: 0.35rem 0; border-bottom: 1px solid rgba(255, 255, 255, 0.12); }
 .redact-list label { display: flex; gap: 0.6rem; align-items: center; }
+
+/* Placas de veículos */
+label.primary { font: inherit; padding: 12px 16px; cursor: pointer; min-height: 48px; display: inline-flex; align-items: center; justify-content: center; text-align: center; user-select: none; font-weight: 700; }
+label.primary:focus-within { outline: 3px solid rgba(120, 170, 255, 0.8); outline-offset: 2px; }
+.plate-result { margin: 12px 0; padding: 14px; border: 1px solid var(--border); border-radius: 16px; background: rgba(13, 26, 46, .7); display: grid; gap: 8px; justify-items: center; }
+.plate-result[hidden] { display: none; }
+.plate-crop { max-width: 100%; height: auto; border-radius: 8px; background: #000; }
+.plate-big { font-size: 2.1rem; font-weight: 800; letter-spacing: 3px; font-variant-numeric: tabular-nums; color: #fff; text-align: center; overflow-wrap: anywhere; }
+.plate-big.low { color: #ffd36b; }
+.plate-alts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.plate-alts button { min-height: 36px; padding: 6px 12px; font-size: .95rem; letter-spacing: 1px; }
+.plate-form .field input { width: 100%; margin-top: 6px; padding: 10px 12px; font: inherit; border-radius: 8px; border: 1px solid var(--muted); background: var(--bg); color: var(--text); }
+#plateMeta { white-space: pre-line; text-align: center; }
+#vpPlate { font-size: 1.3rem; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; }
+.plate-thumb { width: 96px; height: 30px; object-fit: cover; border-radius: 4px; float: right; margin-left: 8px; }

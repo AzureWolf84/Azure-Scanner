@@ -32,7 +32,7 @@
   }
 
   function show(id) {
-    ['home', 'camera', 'review', 'tray', 'settings'].forEach((v) => { $('#' + v).hidden = v !== id; });
+    ['home', 'camera', 'review', 'tray', 'settings', 'plates'].forEach((v) => { $('#' + v).hidden = v !== id; });
   }
 
   function uid() {
@@ -2924,6 +2924,23 @@
     $('#ocrToggle').addEventListener('change', (e) => { ocrUserChoice = e.target.checked; $('#ocrLang').disabled = !e.target.checked; });
     $('#btnSettings').addEventListener('click', openSettings);
     $('#btnSettingsBack').addEventListener('click', () => { show('home'); renderLibrary(); });
+    $('#btnPlates').addEventListener('click', openPlates);
+    $('#btnPlatesBack').addEventListener('click', closePlates);
+    $('#plateCamInput').addEventListener('change', (e) => readPlateFile(e.target.files && e.target.files[0]));
+    $('#plateGalInput').addEventListener('change', (e) => readPlateFile(e.target.files && e.target.files[0]));
+    $('#plateForm').addEventListener('submit', savePlateForm);
+    $('#vpPlate').addEventListener('input', updatePlateHint);
+    $('#vpPlate').addEventListener('blur', () => { const c = Plate.clean($('#vpPlate').value); if (Plate.kind(c)) $('#vpPlate').value = Plate.format(c); });
+    $('#btnPlateCopy').addEventListener('click', () => copyPlate(false));
+    $('#btnPlateSinesp').addEventListener('click', openSinesp);
+    $('#btnPlateClear').addEventListener('click', () => clearPlateForm());
+    $('#btnPlateDelete').addEventListener('click', deletePlate);
+    $('#plateSearch').addEventListener('input', renderPlateList);
+    $('#btnPlatesCsv').addEventListener('click', exportPlatesCsv);
+    $('#plateSinespToggle').addEventListener('change', (e) => {
+      localStorage.setItem(PLATE_SINESP_KEY, e.target.checked ? 'on' : 'off');
+      $('#btnPlateSinesp').hidden = !e.target.checked;
+    });
     $('#langSelect').addEventListener('change', (e) => applyLanguage(e.target.value));
     $('#btnRemoveAll').addEventListener('click', removeAllModels);
     $('#btnInstall').addEventListener('click', installApp);
@@ -3319,12 +3336,13 @@
 
   async function exportData() {
     const docs = (await listDocs()).filter((d) => !d.deletedAt);
-    if (!docs.length) { toast(I18N.t('settings.noData')); return; }
+    const plates = await loadPlates();
+    if (!docs.length && !plates.length) { toast(I18N.t('settings.noData')); return; }
     const password = await askBackupPassword('export');
     if (password === null) return;
     toast(I18N.t('backup.working'));
     try {
-      const built = await Backup.build(docs, { appVersion: (self.AZURE_SCANNER_VERSION || {}).version || '', encrypted: !!password });
+      const built = await Backup.build(docs, { appVersion: (self.AZURE_SCANNER_VERSION || {}).version || '', encrypted: !!password, plates });
       let bytes = Core.buildZip(built.files), name = 'azure-scanner-dados.zip', type = 'application/zip';
       if (password) {
         toast(I18N.t('backup.encrypting'));
@@ -3381,11 +3399,20 @@
           toast(I18N.t('backup.verifying'));
         }
       }
+      // placas de veículos do backup: entram só as que ainda não estão no aparelho (mesmo id nunca é sobrescrito)
+      const platesNow = await loadPlates();
+      const platesMerge = Plate.mergeRecords(platesNow, plan.plates || []);
       if (!plan.docs.length) {
+        if (platesMerge.added && confirm(I18N.t('plates.restoreConfirm', { n: platesMerge.added }))) {
+          await storePlates(platesMerge.records);
+          toast(I18N.t('plates.restored', { n: platesMerge.added }));
+          return;
+        }
         alert(I18N.t('backup.nothing', { existing: plan.existing, skipped: plan.skipped.length }));
         return;
       }
       let msg = I18N.t('backup.confirm', { n: plan.docs.length, existing: plan.existing, skipped: plan.skipped.length });
+      if (platesMerge.added) msg += '\n\n' + I18N.t('plates.restoreAlso', { n: platesMerge.added });
       if (plan.legacy) msg += '\n\n' + I18N.t('backup.legacy');
       if (plan.skipped.length) msg += '\n\n' + plan.skipped.slice(0, 5).map((x) => '• ' + x.name + ': ' + x.reason).join('\n');
       if (!confirm(msg)) return;
@@ -3399,6 +3426,7 @@
         t.onabort = () => rej(t.error);
       });
       db.close();
+      if (platesMerge.added) await storePlates(platesMerge.records);
       toast(I18N.t('backup.done', { n: plan.docs.length }));
       if (typeof renderLibrary === 'function') renderLibrary();
     } catch (e) {
@@ -3431,6 +3459,291 @@
     toast(I18N.t('settings.wiped'));
     show('home');
     renderLibrary();
+  }
+
+  /* ---------- Placas de veículos (leitura no aparelho) ---------- */
+  const PLATES_CFG = 'plates';
+  const PLATE_SINESP_KEY = 'azure-scanner.plateSinesp';
+  const PLATE_MAX_SIDE = 2400; // foto reduzida para a leitura; a placa é recortada desta versão
+  let plateRt = null, plateRtLoading = null, plateEditingId = null, plateLast = null, plateBusy = false;
+
+  async function loadPlates() {
+    const v = await getConfig(PLATES_CFG);
+    return Array.isArray(v) ? v : [];
+  }
+  /** Grava a lista de placas. Diferente de setConfig, avisa se o navegador recusar (são dados digitados pela pessoa). */
+  async function storePlates(list) {
+    const db = await openDB();
+    try {
+      await new Promise((res, rej) => {
+        const t = db.transaction('config', 'readwrite');
+        t.objectStore('config').put({ key: PLATES_CFG, value: list });
+        t.oncomplete = res; t.onerror = () => rej(t.error); t.onabort = () => rej(t.error || new Error('Transação abortada'));
+      });
+    } finally { db.close(); }
+  }
+  const plateSinespOn = () => localStorage.getItem(PLATE_SINESP_KEY) === 'on';
+
+  async function openPlates() {
+    show('plates');
+    $('#plateSinespToggle').checked = plateSinespOn();
+    $('#btnPlateSinesp').hidden = !plateSinespOn();
+    updatePlateHint();
+    renderPlateList();
+  }
+
+  async function closePlates() {
+    show('home');
+    renderLibrary();
+    // libera a memória dos modelos (cerca de 60 MB no navegador); a próxima leitura carrega de novo
+    if (plateRt) { const rt = plateRt; plateRt = null; await rt.release(); }
+  }
+
+  async function getPlateRuntime() {
+    if (plateRt) return plateRt;
+    if (!plateRtLoading) {
+      plateRtLoading = (async () => {
+        const ort = await Latex.loadEngine(); // mesmo ONNX Runtime já publicado com o app
+        const load = async (f) => {
+          const r = await fetch(f);
+          if (!r.ok) throw new Error(I18N.t('plates.noModel'));
+          return r.arrayBuffer();
+        };
+        return Plate.createRuntime(ort, load);
+      })();
+    }
+    try { plateRt = await plateRtLoading; return plateRt; } finally { plateRtLoading = null; }
+  }
+
+  /** Abre a foto respeitando a orientação do celular e reduz para no máximo PLATE_MAX_SIDE. */
+  async function plateImageFrom(file) {
+    let bmp;
+    try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+    catch (e) { bmp = await createImageBitmap(file); }
+    const sc = Math.min(1, PLATE_MAX_SIDE / Math.max(bmp.width, bmp.height));
+    const w = Math.max(1, Math.round(bmp.width * sc)), h = Math.max(1, Math.round(bmp.height * sc));
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(bmp, 0, 0, w, h);
+    if (bmp.close) bmp.close();
+    const id = g.getImageData(0, 0, w, h);
+    return { canvas: c, img: { data: id.data, width: w, height: h } };
+  }
+
+  async function readPlateFile(file) {
+    if (!file || plateBusy) return;
+    if (!/^image\//.test(file.type || 'image/')) { toast(I18N.t('plates.notImage')); return; }
+    plateBusy = true;
+    const status = $('#plateStatus');
+    try {
+      status.textContent = I18N.t('plates.loading');
+      const rt = await getPlateRuntime();
+      status.textContent = I18N.t('plates.reading');
+      const { canvas, img } = await plateImageFrom(file);
+      await new Promise((r) => setTimeout(r, 30)); // deixa a tela mostrar o aviso antes do cálculo
+      const found = await Ocr.withTimeout(Plate.read(rt, img), 90000, I18N.t('plates.timeout'));
+      if (!found.length) {
+        status.textContent = I18N.t('plates.none');
+        $('#plateResult').hidden = true;
+        plateLast = null;
+        return;
+      }
+      status.textContent = '';
+      showPlateResult(canvas, found);
+    } catch (e) {
+      status.textContent = I18N.t('plates.fail', { msg: (e && e.message) || String(e) });
+    } finally {
+      plateBusy = false;
+      $('#plateCamInput').value = '';
+      $('#plateGalInput').value = '';
+    }
+  }
+
+  function plateThumbFrom(canvas, box) {
+    const bw = box.x1 - box.x0, bh = box.y1 - box.y0;
+    const t = document.createElement('canvas');
+    t.width = 192; t.height = Math.max(24, Math.min(96, Math.round(192 * bh / Math.max(1, bw))));
+    t.getContext('2d').drawImage(canvas, box.x0, box.y0, bw, bh, 0, 0, t.width, t.height);
+    return t.toDataURL('image/jpeg', 0.7);
+  }
+
+  function showPlateResult(canvas, found) {
+    const top = found[0], rd = top.read, best = rd.best;
+    plateLast = { thumb: plateThumbFrom(canvas, top.box), plate: best.plate };
+    const cv = $('#plateCrop');
+    const bw = top.box.x1 - top.box.x0, bh = top.box.y1 - top.box.y0;
+    cv.width = 320; cv.height = Math.max(40, Math.min(160, Math.round(320 * bh / Math.max(1, bw))));
+    cv.getContext('2d').drawImage(canvas, top.box.x0, top.box.y0, bw, bh, 0, 0, cv.width, cv.height);
+    const low = best.conf < 0.6;
+    const big = $('#plateBig');
+    big.textContent = Plate.format(best.plate);
+    big.classList.toggle('low', low);
+    const pct = Math.round(best.conf * 100);
+    const parts = [I18N.t(best.kind === 'antiga' ? 'plates.kindOld' : 'plates.kindMerc'), I18N.t('plates.conf', { n: pct })];
+    if (rd.byBand) parts.push(I18N.t('plates.byBand'));
+    const eq = Plate.equivalent(best.plate);
+    if (eq) parts.push(I18N.t('plates.equiv', { p: Plate.format(eq) }));
+    $('#plateMeta').textContent = parts.join(' · ') + (low ? '\n' + I18N.t('plates.lowConf') : '');
+    // outras leituras: o outro formato, se plausível, e outras placas da mesma foto
+    const alts = $('#plateAlts');
+    alts.textContent = '';
+    const seen = new Set([best.plate]);
+    const addAlt = (p) => {
+      if (!p || seen.has(p) || !Plate.kind(p)) return;
+      seen.add(p);
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'secondary';
+      b.textContent = Plate.format(p);
+      b.addEventListener('click', () => { if (plateLast) plateLast.plate = p; setPlateField(p, true); toast(I18N.t('plates.altChosen')); });
+      alts.appendChild(b);
+    };
+    rd.options.forEach((o) => { if (o.conf >= 0.01) addAlt(o.plate); });
+    found.slice(1).forEach((f) => addAlt(f.read.best.plate));
+    $('#plateResult').hidden = false;
+    setPlateField(best.plate, true);
+  }
+
+  /** Coloca a placa no formulário e, se ela (ou a equivalente) já está salva, carrega os dados dela. */
+  async function setPlateField(p, fromRead) {
+    const list = await loadPlates();
+    const eq = Plate.equivalent(p);
+    const saved = list.find((r) => r.plate === p) || (eq && list.find((r) => r.plate === eq));
+    if (saved) { fillPlateForm(saved); toast(I18N.t('plates.already')); }
+    else {
+      if (fromRead || !plateEditingId) clearPlateForm(true);
+      $('#vpPlate').value = Plate.format(p);
+    }
+    updatePlateHint();
+  }
+
+  function fillPlateForm(r) {
+    plateEditingId = r.id;
+    $('#vpPlate').value = Plate.format(r.plate);
+    $('#vpMarca').value = r.marca || ''; $('#vpModelo').value = r.modelo || ''; $('#vpAno').value = r.ano || '';
+    $('#vpCor').value = r.cor || ''; $('#vpNota').value = r.nota || '';
+    $('#btnPlateDelete').hidden = false;
+    updatePlateHint();
+  }
+
+  function clearPlateForm(keepResult) {
+    plateEditingId = null;
+    ['#vpPlate', '#vpMarca', '#vpModelo', '#vpAno', '#vpCor', '#vpNota'].forEach((s) => { $(s).value = ''; });
+    $('#btnPlateDelete').hidden = true;
+    if (!keepResult) { $('#plateResult').hidden = true; plateLast = null; $('#plateStatus').textContent = ''; }
+    updatePlateHint();
+  }
+
+  function updatePlateHint() {
+    const v = $('#vpPlate').value, hint = $('#vpPlateHint');
+    const c = Plate.clean(v), k = Plate.kind(c);
+    if (!c) { hint.textContent = I18N.t('plates.typeHint'); return; }
+    if (k) {
+      const eq = Plate.equivalent(c);
+      hint.textContent = I18N.t(k === 'antiga' ? 'plates.kindOld' : 'plates.kindMerc') + (eq ? ' · ' + I18N.t('plates.equiv', { p: Plate.format(eq) }) : '');
+      return;
+    }
+    const sug = Plate.fromText(c, 2)[0];
+    hint.textContent = sug ? I18N.t('plates.suggest', { p: Plate.format(sug.plate) }) : I18N.t('plates.invalid');
+  }
+
+  async function copyPlate(silent) {
+    const c = Plate.clean($('#vpPlate').value);
+    if (!Plate.kind(c)) { toast(I18N.t('plates.invalid')); return false; }
+    try { await navigator.clipboard.writeText(c); if (!silent) toast(I18N.t('plates.copied')); return true; }
+    catch (e) { toast(I18N.t('plates.copyFail')); return false; }
+  }
+
+  async function openSinesp() {
+    const ok = await copyPlate(true);
+    if (!ok) return;
+    // abre antes de qualquer aviso, para o navegador não bloquear a janela (precisa do toque da pessoa)
+    window.open(Plate.SINESP_PLAY, '_blank', 'noopener');
+    toast(I18N.t('plates.sinespSteps', { p: Plate.clean($('#vpPlate').value) }));
+  }
+
+  async function savePlateForm(ev) {
+    if (ev) ev.preventDefault();
+    const c = Plate.clean($('#vpPlate').value);
+    if (!Plate.kind(c)) { toast(I18N.t('plates.invalid')); $('#vpPlate').focus(); return; }
+    try {
+      const list = await loadPlates();
+      const now = Date.now();
+      let idx = plateEditingId ? list.findIndex((r) => r.id === plateEditingId) : -1;
+      if (idx < 0) idx = list.findIndex((r) => r.plate === c);
+      const prev = idx >= 0 ? list[idx] : null;
+      const rec = Plate.sanitizeRecord({
+        id: prev ? prev.id : '', plate: c, marca: $('#vpMarca').value, modelo: $('#vpModelo').value, ano: $('#vpAno').value,
+        cor: $('#vpCor').value, nota: $('#vpNota').value, createdAt: prev ? prev.createdAt : now, updatedAt: now,
+        thumb: plateLast && plateLast.plate === c ? plateLast.thumb : (prev && prev.thumb)
+      }, now);
+      if (!rec) { toast(I18N.t('plates.invalid')); return; }
+      if (idx < 0 && list.length >= 5000) { alert(I18N.t('plates.full')); return; }
+      if (idx >= 0) list[idx] = rec; else list.push(rec);
+      await storePlates(list);
+      plateEditingId = rec.id;
+      $('#btnPlateDelete').hidden = false;
+      toast(I18N.t('plates.saved1'));
+      renderPlateList();
+    } catch (e) { alert(I18N.t('plates.saveFail', { msg: (e && e.message) || String(e) })); }
+  }
+
+  async function deletePlate() {
+    if (!plateEditingId) return;
+    const list = await loadPlates();
+    const r = list.find((x) => x.id === plateEditingId);
+    if (!r || !confirm(I18N.t('plates.deleteConfirm', { p: Plate.format(r.plate) }))) return;
+    try {
+      await storePlates(list.filter((x) => x.id !== plateEditingId));
+      clearPlateForm();
+      toast(I18N.t('plates.deleted'));
+      renderPlateList();
+    } catch (e) { alert(I18N.t('plates.saveFail', { msg: (e && e.message) || String(e) })); }
+  }
+
+  async function renderPlateList() {
+    const ul = $('#plateList');
+    const all = (await loadPlates()).sort((a, b) => b.updatedAt - a.updatedAt);
+    const list = Plate.search(all, $('#plateSearch').value);
+    ul.textContent = '';
+    if (!list.length) {
+      const li = document.createElement('li');
+      li.className = 'empty';
+      li.textContent = I18N.t(all.length ? 'plates.noMatch' : 'plates.empty');
+      ul.appendChild(li);
+      return;
+    }
+    for (const r of list.slice(0, 300)) {
+      const li = document.createElement('li');
+      li.className = 'doc';
+      if (r.thumb) { const im = document.createElement('img'); im.className = 'plate-thumb'; im.alt = ''; im.src = r.thumb; li.appendChild(im); }
+      const n = document.createElement('div');
+      n.className = 'doc-name';
+      n.textContent = Plate.format(r.plate);
+      const m = document.createElement('div');
+      m.className = 'doc-meta';
+      m.textContent = [r.marca, r.modelo, r.ano, r.cor].filter(Boolean).join(' · ') || I18N.t('plates.noData');
+      const acts = document.createElement('div');
+      acts.className = 'doc-actions';
+      const e = document.createElement('button');
+      e.type = 'button'; e.className = 'secondary'; e.textContent = I18N.t('plates.edit');
+      e.addEventListener('click', () => { fillPlateForm(r); plateLast = null; $('#plateResult').hidden = true; $('#vpPlate').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+      acts.appendChild(e);
+      li.append(n, m, acts);
+      ul.appendChild(li);
+    }
+  }
+
+  async function exportPlatesCsv() {
+    const list = (await loadPlates()).sort((a, b) => a.createdAt - b.createdAt);
+    if (!list.length) { toast(I18N.t('plates.empty')); return; }
+    const url = URL.createObjectURL(new Blob([Plate.toCsv(list)], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = 'azure-scanner-placas.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    toast(I18N.t('plates.csvDone', { n: list.length }));
   }
 
   /* ---------- Configurações e idioma ---------- */
